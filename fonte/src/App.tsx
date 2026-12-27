@@ -1,0 +1,3137 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle, CalendarDays, Castle, Check, ClipboardCopy, Crosshair, Crown, Flag,
+  Handshake, History, Map as MapIcon, MonitorSmartphone, Moon, Package, Pencil, Plus, ScrollText, Sun,
+  Maximize, Settings as SettingsIcon, Shield, Swords, Trash2, Users, UsersRound, X, ZoomIn, ZoomOut,
+} from "lucide-react";
+import { api, currentUserId, SUPABASE_CONFIGURED, type ApiResponse } from "./api";
+import { factionImages } from "./factionImages";
+
+// Versão GitHub Pages + Supabase: sem os atributos gerados do Space,
+// os campos usam só os atributos escritos aqui mesmo.
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
+import mapaBase from "./assets/mapa-base-reinos-4k.webp";
+import guerraDoTerritorio from "./assets/guerra-do-territorio.png";
+import logoYggdrasil from "./assets/logo-ragnarok-yggdrasil-transparente.png";
+// Ícones das classes recortados dos prints enviados pelo usuário
+// (fundo removido; Bardo e Odalisca são classes distintas).
+import iconeCavaleiro from "./assets/classes/cavaleiro.png";
+import iconeTemplario from "./assets/classes/templario.png";
+import iconeSacerdote from "./assets/classes/sacerdote.png";
+import iconeMonge from "./assets/classes/monge.png";
+import iconeBruxo from "./assets/classes/bruxo.png";
+import iconeSabio from "./assets/classes/sabio.png";
+import iconeCacador from "./assets/classes/cacador.png";
+import iconeBardo from "./assets/classes/bardo.png";
+import iconeOdalisca from "./assets/classes/odalisca.png";
+import iconeAssassino from "./assets/classes/assassino.png";
+import iconeArruaceiro from "./assets/classes/arruaceiro.png";
+import iconeFerreiro from "./assets/classes/ferreiro.png";
+import iconeAlquimista from "./assets/classes/alquimista.png";
+
+type State = ApiResponse<typeof api, "getState">;
+type Member = State["members"][number];
+type Legion = State["legions"][number];
+type Territory = State["territories"][number];
+type Battle = State["battles"][number];
+type Supply = State["supplies"][number];
+type Team = State["teams"][number];
+type TeamSlot = State["teamSlots"][number];
+type Diplomacy = State["diplomacy"][number];
+type Faction = State["factions"][number];
+
+type Tab = "hoje" | "general" | "mapa" | "faccoes" | "batalhas" | "cla" | "legioes" | "equipes" | "suprimentos" | "diplomacia" | "historico" | "guia";
+
+const HOJE_TAB: { id: Tab; label: string; icon: ReactNode } = {
+  id: "hoje", label: "Hoje", icon: <Swords size={17} />,
+};
+
+const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
+  HOJE_TAB,
+  { id: "mapa", label: "Mapa", icon: <MapIcon size={17} /> },
+  { id: "faccoes", label: "Facções", icon: <Flag size={17} /> },
+  { id: "batalhas", label: "Batalhas", icon: <CalendarDays size={17} /> },
+  { id: "cla", label: "Clã", icon: <Users size={17} /> },
+  { id: "legioes", label: "Legiões", icon: <Shield size={17} /> },
+  { id: "equipes", label: "Equipes", icon: <UsersRound size={17} /> },
+  { id: "suprimentos", label: "Suprimentos", icon: <Package size={17} /> },
+  { id: "diplomacia", label: "Diplomacia", icon: <Handshake size={17} /> },
+  { id: "historico", label: "Histórico", icon: <History size={17} /> },
+  { id: "guia", label: "Guia e ajustes", icon: <ScrollText size={17} /> },
+];
+
+// Login do General: ao lado do Hoje na versão pública e no fim do
+// menu na versão de quem tem o cargo Guerra.
+const GENERAL_TAB: { id: Tab; label: string; icon: ReactNode } = {
+  id: "general", label: "Login do General", icon: <Crown size={17} />,
+};
+
+const STATUS_LABEL: Record<Territory["status"], string> = {
+  nossa: "Nossa", aliada: "Aliada", inimiga: "Inimiga", neutra: "Neutra", desconhecida: "A confirmar",
+};
+const STATUS_COLOR: Record<Territory["status"], string> = {
+  nossa: "#3d8b40", aliada: "#3574b8", inimiga: "#c93a36", neutra: "#5b8db8", desconhecida: "#546e85",
+};
+const BATTLE_STATUS: Record<Battle["status"], string> = {
+  planejada: "Planejada", andamento: "Em andamento", concluida: "Concluída", cancelada: "Cancelada",
+};
+const DAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+// Classes do jogo com o ícone de cada uma (prints do usuário).
+// Bardo e Odalisca são classes distintas, cada uma com seu ícone.
+const CLASSES: Array<{ name: string; icon: string }> = [
+  { name: "Cavaleiro", icon: iconeCavaleiro },
+  { name: "Templário", icon: iconeTemplario },
+  { name: "Sacerdote", icon: iconeSacerdote },
+  { name: "Monge", icon: iconeMonge },
+  { name: "Bruxo", icon: iconeBruxo },
+  { name: "Sábio", icon: iconeSabio },
+  { name: "Caçador", icon: iconeCacador },
+  { name: "Bardo", icon: iconeBardo },
+  { name: "Odalisca", icon: iconeOdalisca },
+  { name: "Assassino", icon: iconeAssassino },
+  { name: "Arruaceiro", icon: iconeArruaceiro },
+  { name: "Ferreiro", icon: iconeFerreiro },
+  { name: "Alquimista", icon: iconeAlquimista },
+];
+
+function normalizeClass(name: string): string {
+  return name.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function classIcon(className: string): string | null {
+  const found = CLASSES.find((c) => normalizeClass(c.name) === normalizeClass(className));
+  return found?.icon ?? null;
+}
+
+// Ícone da classe; sem ícone conhecido (classe escrita à mão), mostra
+// um losango neutro com a inicial para a linha não desalinhar.
+function ClassIcon({ className, size = 30 }: { className: string; size?: number }) {
+  const icon = classIcon(className);
+  if (icon) {
+    return (
+      <img
+        src={icon}
+        alt={className ? `Ícone da classe ${className}` : ""}
+        width={size}
+        height={size}
+        draggable={false}
+        className="shrink-0"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className="flex shrink-0 rotate-45 items-center justify-center rounded-[22%] border border-[var(--border)] bg-[var(--surface2)] text-[var(--dim)]"
+      style={{ width: size * 0.78, height: size * 0.78, margin: size * 0.11, fontSize: size * 0.42 }}
+    >
+      <span className="-rotate-45 font-bold">{(className.trim()[0] ?? "?").toUpperCase()}</span>
+    </span>
+  );
+}
+
+// Marcador limpo do local (sem imagem pequena do território, a pedido
+// do Kam): losango na cor do estado com o nível dentro.
+function TerritoryThumb({ territory, width = 64 }: { territory: Territory; width?: number }) {
+  const size = Math.round(width * 0.75);
+  return (
+    <span
+      aria-hidden
+      className="flex shrink-0 rotate-45 items-center justify-center rounded-[22%] border-2 font-black text-white shadow-md"
+      style={{
+        width: size * 0.78, height: size * 0.78, margin: size * 0.11,
+        background: STATUS_COLOR[territory.status],
+        borderColor: territory.priority >= 2 ? "#7fe7ff" : "rgba(255,255,255,.85)",
+        fontSize: Math.max(11, size * 0.36),
+      }}
+    >
+      <span className="-rotate-45">{territory.level ?? "?"}</span>
+    </span>
+  );
+}
+
+// Facção pelo nome do reino (territories.region, settings.kingdom e
+// diplomacia casam com factions.name).
+function factionByName(data: State, name: string): Faction | null {
+  const wanted = normalizeClass(name);
+  return data.factions.find((f) => normalizeClass(f.name) === wanted) ?? null;
+}
+
+// Bandeira da facção em miniatura (recorte do print do reino), com a
+// borda na cor oficial dela. Sem imagem (slug novo), cai para um
+// losango na cor da facção.
+function FactionBanner({ faction, height = 30 }: { faction: Faction; height?: number }) {
+  const img = factionImages(faction.slug);
+  const width = Math.round(height * 0.74);
+  if (!img) {
+    return (
+      <span
+        aria-hidden
+        className="inline-block shrink-0 rotate-45 rounded-[22%]"
+        style={{ width: height * 0.62, height: height * 0.62, margin: height * 0.19, background: faction.color }}
+      />
+    );
+  }
+  return (
+    <img
+      src={img.bandeira}
+      alt={`Bandeira de ${faction.name}`}
+      width={width}
+      height={height}
+      draggable={false}
+      loading="lazy"
+      className="shrink-0 rounded-md object-cover shadow-sm"
+      style={{ width, height, border: `1.5px solid ${faction.color}` }}
+    />
+  );
+}
+
+// Destino com o marcador limpo do local (legiões, equipes, alvos).
+function TerritoryTarget({ data, id, width = 56 }: { data: State; id: number | null; width?: number }) {
+  const t = id ? data.territories.find((x) => x.id === id) : undefined;
+  if (!t) return <span className="text-[var(--dim)]">sem destino definido</span>;
+  return (
+    <span className="inline-flex items-center gap-2 align-middle">
+      <TerritoryThumb territory={t} width={width} />
+      <strong>{t.name}</strong>
+      {t.level ? <span className="text-[var(--dim)]">Nv. {t.level}</span> : null}
+    </span>
+  );
+}
+
+// Escolha de classe pelos ícones (grade tocável). allowAny adiciona a
+// opção "Qualquer classe" (vaga livre), usada nas equipes.
+function ClassPicker({ value, onChange, allowAny = false, ariaLabel }: {
+  value: string;
+  onChange: (name: string) => void;
+  allowAny?: boolean;
+  ariaLabel: string;
+}) {
+  const options = allowAny ? [{ name: "", icon: "" }, ...CLASSES] : CLASSES;
+  return (
+    <div role="group" aria-label={ariaLabel} className="flex flex-wrap gap-1.5">
+      {options.map((c) => {
+        const selected = normalizeClass(value) === normalizeClass(c.name) && (c.name !== "" || value === "");
+        return (
+          <button
+            key={c.name || "qualquer"}
+            type="button"
+            aria-pressed={selected}
+            aria-label={c.name || "Qualquer classe"}
+            title={c.name || "Qualquer classe"}
+            onClick={() => onChange(selected && !allowAny ? "" : c.name)}
+            className={`flex !min-h-11 flex-col items-center gap-0.5 rounded-xl border px-2 py-1.5 text-[11px] font-medium leading-tight transition-colors ${
+              selected
+                ? "border-[var(--accent)] bg-[var(--surface2)] text-[var(--text)] shadow-[0_0_12px_var(--glow-soft)]"
+                : "border-[var(--border)] text-[var(--dim)]"
+            }`}
+          >
+            {c.icon ? (
+              <img src={c.icon} alt="" width={34} height={34} draggable={false} style={{ width: 34, height: 34 }} />
+            ) : (
+              <span aria-hidden className="flex items-center justify-center text-lg" style={{ width: 34, height: 34 }}>✦</span>
+            )}
+            {c.name || "Qualquer"}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function fmtDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function nextWeekly(settings: State["settings"], now: Date): Date | null {
+  const days = settings.battleDays.split(",").map((s) => Number(s.trim())).filter((n) => n >= 0 && n <= 6);
+  if (!days.length) return null;
+  const [h = 20, m = 0] = settings.battleStart.split(":").map(Number);
+  for (let add = 0; add < 8; add++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + add, h, m, 0, 0);
+    if (days.includes(d.getDay()) && d.getTime() > now.getTime()) return d;
+  }
+  return null;
+}
+
+function countdownLabel(target: Date, now: Date): string {
+  const diff = target.getTime() - now.getTime();
+  if (diff <= 0) return "agora";
+  const mins = Math.floor(diff / 60000);
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d > 0) return `em ${d}d ${h}h`;
+  if (h > 0) return `em ${h}h ${m}min`;
+  return `em ${m}min`;
+}
+
+function Btn({ children, onClick, variant = "ghost", ariaLabel, disabled, type = "button" }: {
+  children: ReactNode; onClick?: () => void; variant?: "primary" | "ghost" | "danger" | "chip" | "chipOn";
+  ariaLabel?: string; disabled?: boolean; type?: "button" | "submit";
+}) {
+  const base = "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50";
+  const styles = {
+    primary: "bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_0_18px_var(--glow)]",
+    ghost: "border border-[var(--border)] text-[var(--text)] bg-[var(--surface)]",
+    danger: "border border-[var(--danger)] text-[var(--danger)] bg-transparent",
+    chip: "border border-[var(--border)] text-[var(--dim)] bg-[var(--surface)] !min-h-9 px-2.5 py-1 text-[13px]",
+    chipOn: "border border-[var(--accent)] text-[var(--on-accent)] bg-[var(--accent)] !min-h-9 px-2.5 py-1 text-[13px]",
+  }[variant];
+  return (
+    <button type={type} aria-label={ariaLabel} disabled={disabled} onClick={onClick} className={`${base} ${styles}`}>
+      {children}
+    </button>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function Panel({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <section className="panel-ice rounded-2xl border border-[var(--border)] p-4">
+      {(title || action) && (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          {title && <h2 className="font-display text-lg font-bold uppercase tracking-wider"><span aria-hidden className="mr-1.5 text-[var(--accent)]">◆</span>{title}</h2>}
+          {action}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function Empty({ text, action }: { text: string; action?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-dashed border-[var(--border)] p-5 text-center">
+      <p className="text-sm text-[var(--dim)]">{text}</p>
+      {action && <div className="mt-3 flex justify-center">{action}</div>}
+    </div>
+  );
+}
+
+type ThemePref = "claro" | "escuro" | "sistema";
+const THEME_KEY = "guerras-sla-tema";
+
+function initialThemePref(): ThemePref {
+  try {
+    const saved = window.localStorage.getItem(THEME_KEY);
+    if (saved === "claro" || saved === "escuro" || saved === "sistema") return saved;
+  } catch { /* sem armazenamento: segue o sistema */ }
+  return "sistema";
+}
+
+function useTheme() {
+  const [pref, setPref] = useState<ThemePref>(initialThemePref);
+  const [systemDark, setSystemDark] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const resolved = pref === "sistema" ? (systemDark ? "dark" : "light") : pref === "claro" ? "light" : "dark";
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = resolved;
+  }, [resolved]);
+  const choose = (next: ThemePref) => {
+    setPref(next);
+    try { window.localStorage.setItem(THEME_KEY, next); } catch { /* vale só nesta visita */ }
+  };
+  return { pref, choose };
+}
+
+function ThemeToggle({ pref, choose }: { pref: ThemePref; choose: (p: ThemePref) => void }) {
+  const options: Array<{ id: ThemePref; label: string; icon: ReactNode }> = [
+    { id: "claro", label: "Tema claro", icon: <Sun size={15} /> },
+    { id: "escuro", label: "Tema escuro", icon: <Moon size={15} /> },
+    { id: "sistema", label: "Tema do sistema", icon: <MonitorSmartphone size={15} /> },
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="Tema da central"
+      className="absolute right-3 top-3 z-10 flex rounded-full border border-[var(--border)] bg-[var(--surface)]/85 p-1 backdrop-blur"
+    >
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-label={o.label}
+          aria-pressed={pref === o.id}
+          title={o.label}
+          onClick={() => choose(o.id)}
+          className={`inline-flex !min-h-8 items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium transition-colors ${
+            pref === o.id
+              ? "bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_0_12px_var(--glow)]"
+              : "text-[var(--dim)]"
+          }`}
+        >
+          {o.icon}
+          <span className="hidden sm:inline">{o.id === "sistema" ? "Sistema" : o.id === "claro" ? "Claro" : "Escuro"}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function App() {
+  const queryClient = useQueryClient();
+  const theme = useTheme();
+  const [tab, setTab] = useState<Tab>("hoje");
+  const [mapRegion, setMapRegion] = useState<string>("todas");
+  const [now, setNow] = useState(() => new Date());
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 20000);
+    return () => clearInterval(t);
+  }, []);
+
+  const state = useQuery({ queryKey: ["state"], queryFn: () => api.getState({}) });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
+  const onError = (e: unknown) => setNotice(e instanceof Error ? e.message : "Não deu para salvar. Tenta de novo.");
+  const done = (msg: string) => () => { setNotice(msg); invalidate(); };
+
+  const seed = useMutation({ mutationFn: () => api.seedReference({}), onSuccess: done("Territórios e facções dos reinos carregados."), onError });
+  const saveFaction = useMutation({ mutationFn: (a: Parameters<typeof api.saveFaction>[0]) => api.saveFaction(a), onSuccess: done("Facção salva."), onError });
+  const saveSettings = useMutation({ mutationFn: (a: Parameters<typeof api.saveSettings>[0]) => api.saveSettings(a), onSuccess: done("Ajustes salvos."), onError });
+  const saveMember = useMutation({ mutationFn: (a: Parameters<typeof api.saveMember>[0]) => api.saveMember(a), onSuccess: done("Membro salvo."), onError });
+  const deleteMember = useMutation({ mutationFn: (id: number) => api.deleteMember({ id }), onSuccess: done("Membro removido."), onError });
+  const saveLegion = useMutation({ mutationFn: (a: Parameters<typeof api.saveLegion>[0]) => api.saveLegion(a), onSuccess: done("Legião salva."), onError });
+  const deleteLegion = useMutation({ mutationFn: (id: number) => api.deleteLegion({ id }), onSuccess: done("Legião removida."), onError });
+  const saveTerritory = useMutation({ mutationFn: (a: Parameters<typeof api.saveTerritory>[0]) => api.saveTerritory(a), onSuccess: done("Território salvo."), onError });
+  const deleteTerritory = useMutation({ mutationFn: (id: number) => api.deleteTerritory({ id }), onSuccess: done("Território removido."), onError });
+  const saveBattle = useMutation({ mutationFn: (a: Parameters<typeof api.saveBattle>[0]) => api.saveBattle(a), onSuccess: done("Batalha salva."), onError });
+  const deleteBattle = useMutation({ mutationFn: (id: number) => api.deleteBattle({ id }), onSuccess: done("Batalha removida."), onError });
+  const setPresence = useMutation({ mutationFn: (a: Parameters<typeof api.setPresence>[0]) => api.setPresence(a), onSuccess: invalidate, onError });
+  const clearPresence = useMutation({ mutationFn: (a: Parameters<typeof api.clearPresence>[0]) => api.clearPresence(a), onSuccess: invalidate, onError });
+  const saveSupply = useMutation({ mutationFn: (a: Parameters<typeof api.saveSupply>[0]) => api.saveSupply(a), onSuccess: done("Suprimento salvo."), onError });
+  const deleteSupply = useMutation({ mutationFn: (id: number) => api.deleteSupply({ id }), onSuccess: done("Suprimento removido."), onError });
+  const saveDiplomacy = useMutation({ mutationFn: (a: Parameters<typeof api.saveDiplomacy>[0]) => api.saveDiplomacy(a), onSuccess: done("Relação salva."), onError });
+  const deleteDiplomacy = useMutation({ mutationFn: (id: number) => api.deleteDiplomacy({ id }), onSuccess: done("Relação removida."), onError });
+  const saveChecklist = useMutation({ mutationFn: (a: Parameters<typeof api.saveChecklistItem>[0]) => api.saveChecklistItem(a), onSuccess: invalidate, onError });
+  const deleteChecklist = useMutation({ mutationFn: (id: number) => api.deleteChecklistItem({ id }), onSuccess: invalidate, onError });
+  const saveTeam = useMutation({ mutationFn: (a: Parameters<typeof api.saveTeam>[0]) => api.saveTeam(a), onSuccess: done("Equipe salva."), onError });
+  const deleteTeam = useMutation({ mutationFn: (id: number) => api.deleteTeam({ id }), onSuccess: done("Equipe removida."), onError });
+  const saveTeamSlot = useMutation({ mutationFn: (a: Parameters<typeof api.saveTeamSlot>[0]) => api.saveTeamSlot(a), onSuccess: invalidate, onError });
+  const deleteTeamSlot = useMutation({ mutationFn: (id: number) => api.deleteTeamSlot({ id }), onSuccess: invalidate, onError });
+  const requestGuerra = useMutation({ mutationFn: (nick: string) => api.requestGuerraAccess({ nick }), onSuccess: done("Cadastro de General registrado. O dono ou quem tem a tag Guerra aprova no Login do General."), onError });
+  const grantGuerra = useMutation({ mutationFn: (a: Parameters<typeof api.grantGuerraAccess>[0]) => api.grantGuerraAccess(a), onSuccess: done("Cargo Guerra concedido."), onError });
+  const revokeGuerra = useMutation({ mutationFn: (museId: string) => api.revokeGuerraAccess({ museId }), onSuccess: done("Cargo Guerra removido."), onError });
+  const authSignIn = useMutation({ mutationFn: (a: Parameters<typeof api.authSignIn>[0]) => api.authSignIn(a), onSuccess: done("Login feito. Bem-vindo, General."), onError });
+  const authSignUp = useMutation({
+    mutationFn: (a: Parameters<typeof api.authSignUp>[0]) => api.authSignUp(a),
+    onSuccess: (r) => { setNotice(r.needsConfirm ? "Cadastro feito — confirma o e-mail pelo link do Supabase e depois entra." : "Cadastro de General registrado. O dono ou quem tem a tag Guerra aprova no Login do General."); invalidate(); },
+    onError,
+  });
+  const authSignOut = useMutation({ mutationFn: () => api.authSignOut(), onSuccess: done("Você saiu. O público continua vendo só o Hoje."), onError });
+
+  const data = state.data;
+
+  // Atualiza a referência de territórios e facções uma vez (mapa base
+  // dos 6 reinos + prints das facções), sem apagar dono/estado nem
+  // observações já marcados pela liderança.
+  const seedMutate = seed.mutate;
+  const seededVersion = data?.settings.seeded;
+  useEffect(() => {
+    if (data?.access.isGuerra && seededVersion !== undefined && seededVersion < 4) seedMutate();
+  }, [data?.access.isGuerra, seededVersion, seedMutate]);
+
+  // Público normal só vê o Hoje; as demais áreas são do cargo Guerra.
+  const isGuerra = data?.access.isGuerra ?? false;
+  useEffect(() => {
+    if (data && !isGuerra && tab !== "hoje" && tab !== "general") setTab("hoje");
+  }, [data, isGuerra, tab]);
+
+  const nextBattle = useMemo(() => {
+    if (!data) return null;
+    return data.battles.find(
+      (b) => (b.status === "planejada" || b.status === "andamento") && new Date(b.startsAt).getTime() > now.getTime() - 3 * 3600000,
+    ) ?? null;
+  }, [data, now]);
+
+  if (state.isPending) {
+    return (
+      <div className="ragna-bg min-h-screen text-[var(--text)]">
+        <p className="p-6 text-center text-[var(--dim)]">Abrindo a mesa de guerra…</p>
+      </div>
+    );
+  }
+  if (state.error || !data) {
+    return (
+      <div className="ragna-bg min-h-screen text-[var(--text)]">
+        <div className="p-6 text-center">
+          <p className="mb-3">Não deu para carregar a central de guerra.</p>
+          <Btn variant="primary" onClick={() => state.refetch()}>Tentar de novo</Btn>
+        </div>
+      </div>
+    );
+  }
+
+  const ctx: Ctx = {
+    data, now, nextBattle, go: setTab,
+    isGuerra,
+    present: [],
+    youId: currentUserId(),
+    requestGuerra: (nick: string) => requestGuerra.mutate(nick),
+    grantGuerra: (a) => grantGuerra.mutate(a),
+    revokeGuerra: (museId) => revokeGuerra.mutate(museId),
+    authSignIn: (a) => authSignIn.mutate(a),
+    authSignUp: (a) => authSignUp.mutate(a),
+    authSignOut: () => authSignOut.mutate(),
+    openRegion: (region: string) => { setMapRegion(region); setTab("mapa"); },
+    seed: () => seed.mutate(),
+    saveFaction: (a) => saveFaction.mutate(a),
+    saveSettings: (a) => saveSettings.mutate(a),
+    saveMember: (a) => saveMember.mutate(a),
+    deleteMember: (id) => deleteMember.mutate(id),
+    saveLegion: (a) => saveLegion.mutate(a),
+    deleteLegion: (id) => deleteLegion.mutate(id),
+    saveTerritory: (a) => saveTerritory.mutate(a),
+    deleteTerritory: (id) => deleteTerritory.mutate(id),
+    saveBattle: (a) => saveBattle.mutate(a),
+    deleteBattle: (id) => deleteBattle.mutate(id),
+    setPresence: (a) => setPresence.mutate(a),
+    clearPresence: (a) => clearPresence.mutate(a),
+    saveSupply: (a) => saveSupply.mutate(a),
+    deleteSupply: (id) => deleteSupply.mutate(id),
+    saveDiplomacy: (a) => saveDiplomacy.mutate(a),
+    deleteDiplomacy: (id) => deleteDiplomacy.mutate(id),
+    saveChecklist: (a) => saveChecklist.mutate(a),
+    deleteChecklist: (id) => deleteChecklist.mutate(id),
+    saveTeam: (a) => saveTeam.mutate(a),
+    deleteTeam: (id) => deleteTeam.mutate(id),
+    saveTeamSlot: (a) => saveTeamSlot.mutate(a),
+    deleteTeamSlot: (id) => deleteTeamSlot.mutate(id),
+    notify: setNotice,
+  };
+
+  return (
+    <div className="ragna-bg min-h-screen text-[var(--text)]">
+      <header className="hero-ice relative px-4 pb-2 pt-2 text-center">
+        <ThemeToggle pref={theme.pref} choose={theme.choose} />
+        <img
+          src={logoYggdrasil}
+          alt="Ragnarok: Yggdrasil"
+          className="logo-transparente mx-auto block h-32 w-auto max-w-full sm:h-44"
+          draggable={false}
+        />
+        <p className="text-[13px] font-semibold uppercase tracking-[0.3em] text-[var(--accent2)]">
+          Guerra do Território · Central de guerra
+        </p>
+        <h1 className="font-display ice-glow text-4xl font-extrabold uppercase tracking-widest text-[var(--text)] sm:text-5xl">
+          {data.settings.guildName}
+        </h1>
+        {data.settings.kingdom && (() => {
+          const kingdomFaction = factionByName(data, data.settings.kingdom);
+          return (
+            <p className="mt-1 flex items-center justify-center gap-2 text-sm text-[var(--dim)]">
+              {kingdomFaction && <FactionBanner faction={kingdomFaction} height={34} />}
+              <span>
+                Reino:{" "}
+                <span className="font-faction text-xl" style={{ color: kingdomFaction?.color }}>
+                  {data.settings.kingdom}
+                </span>
+                {kingdomFaction?.god ? <span> · {kingdomFaction.god}</span> : null}
+              </span>
+            </p>
+          );
+        })()}
+        {isGuerra && (
+          <p className="mt-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)] bg-[var(--surface2)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+              <Shield size={13} /> Cargo Guerra{data.access.isOwner ? " · dono" : data.access.name ? ` · ${data.access.name}` : ""}
+            </span>
+          </p>
+        )}
+        <div aria-hidden className="knot-divider mx-auto mt-3 max-w-xl" />
+        {!SUPABASE_CONFIGURED && (
+          <p className="mx-auto mt-3 max-w-xl rounded-xl border border-[var(--accent)] bg-[var(--surface)] px-3 py-2 text-[13px]">
+            Demonstração: preenche a URL e a chave do Supabase no <strong>config.js</strong> para login e salvamento de verdade.
+          </p>
+        )}
+      </header>
+
+      <nav aria-label="Seções da central de guerra" className="sticky top-0 z-20 mt-3 border-y border-[var(--border)] bg-[var(--nav-bg)] backdrop-blur">
+        {/* Público: Hoje centralizado, com o Login do General ao lado.
+            Guerra: menu normal (à esquerda, rolável), Login no fim. */}
+        <div className={`flex gap-1 overflow-x-auto px-3 py-2 ${isGuerra ? "" : "justify-center"}`}>
+          {(isGuerra ? [...TABS, GENERAL_TAB] : [HOJE_TAB, GENERAL_TAB]).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              aria-current={tab === t.id ? "page" : undefined}
+              aria-label={t.id === "general" && isGuerra && data.guerraRequests.length > 0
+                ? `Login do General, ${data.guerraRequests.length} cadastro(s) aguardando aprovação`
+                : undefined}
+              onClick={() => setTab(t.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ${
+                tab === t.id ? "bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_0_16px_var(--glow)]" : "text-[var(--dim)]"
+              }`}
+            >
+              {t.icon}{t.label}
+              {t.id === "general" && isGuerra && data.guerraRequests.length > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[11px] font-bold text-white">
+                  {data.guerraRequests.length}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4">
+        {notice && (
+          <div role="status" className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-sm">
+            <span>{notice}</span>
+            <button type="button" aria-label="Fechar aviso" onClick={() => setNotice("")} className="shrink-0 p-1"><X size={16} /></button>
+          </div>
+        )}
+        {tab === "hoje" && <Hoje ctx={ctx} />}
+        {tab === "general" && <LoginGeneral ctx={ctx} />}
+        {isGuerra && tab === "mapa" && <Mapa key={mapRegion} ctx={ctx} initialRegion={mapRegion} />}
+        {isGuerra && tab === "faccoes" && <Faccoes ctx={ctx} />}
+        {isGuerra && tab === "batalhas" && <Batalhas ctx={ctx} />}
+        {isGuerra && tab === "cla" && <Cla ctx={ctx} />}
+        {isGuerra && tab === "legioes" && <Legioes ctx={ctx} />}
+        {isGuerra && tab === "equipes" && <Equipes ctx={ctx} />}
+        {isGuerra && tab === "suprimentos" && <Suprimentos ctx={ctx} />}
+        {isGuerra && tab === "diplomacia" && <Diplomacia ctx={ctx} />}
+        {isGuerra && tab === "historico" && <Historico ctx={ctx} />}
+        {isGuerra && tab === "guia" && <Guia ctx={ctx} />}
+      </main>
+    </div>
+  );
+}
+
+interface Ctx {
+  data: State;
+  now: Date;
+  nextBattle: Battle | null;
+  go: (t: Tab) => void;
+  isGuerra: boolean;
+  present: ReadonlyArray<{ id: string; name: string | null; role: string; owner: boolean }>;
+  youId: string | null;
+  requestGuerra: (nick: string) => void;
+  grantGuerra: (a: Parameters<typeof api.grantGuerraAccess>[0]) => void;
+  revokeGuerra: (museId: string) => void;
+  authSignIn: (a: Parameters<typeof api.authSignIn>[0]) => void;
+  authSignUp: (a: Parameters<typeof api.authSignUp>[0]) => void;
+  authSignOut: () => void;
+  openRegion: (region: string) => void;
+  seed: () => void;
+  saveFaction: (a: Parameters<typeof api.saveFaction>[0]) => void;
+  saveSettings: (a: Parameters<typeof api.saveSettings>[0]) => void;
+  saveMember: (a: Parameters<typeof api.saveMember>[0]) => void;
+  deleteMember: (id: number) => void;
+  saveLegion: (a: Parameters<typeof api.saveLegion>[0]) => void;
+  deleteLegion: (id: number) => void;
+  saveTerritory: (a: Parameters<typeof api.saveTerritory>[0]) => void;
+  deleteTerritory: (id: number) => void;
+  saveBattle: (a: Parameters<typeof api.saveBattle>[0]) => void;
+  deleteBattle: (id: number) => void;
+  setPresence: (a: Parameters<typeof api.setPresence>[0]) => void;
+  clearPresence: (a: Parameters<typeof api.clearPresence>[0]) => void;
+  saveSupply: (a: Parameters<typeof api.saveSupply>[0]) => void;
+  deleteSupply: (id: number) => void;
+  saveDiplomacy: (a: Parameters<typeof api.saveDiplomacy>[0]) => void;
+  deleteDiplomacy: (id: number) => void;
+  saveChecklist: (a: Parameters<typeof api.saveChecklistItem>[0]) => void;
+  deleteChecklist: (id: number) => void;
+  saveTeam: (a: Parameters<typeof api.saveTeam>[0]) => void;
+  deleteTeam: (id: number) => void;
+  saveTeamSlot: (a: Parameters<typeof api.saveTeamSlot>[0]) => void;
+  deleteTeamSlot: (id: number) => void;
+  notify: (msg: string) => void;
+}
+
+function territoryName(data: State, id: number | null): string {
+  if (!id) return "—";
+  return data.territories.find((t) => t.id === id)?.name ?? "—";
+}
+
+// Para onde levar um suprimento: cidade do mapa + complemento livre.
+function supplyDestinationLabel(data: State, s: Supply): string {
+  const city = s.destinationTerritoryId ? territoryName(data, s.destinationTerritoryId) : "";
+  const parts = [city === "—" ? "" : city, s.destination.trim()].filter(Boolean);
+  return parts.join(" · ");
+}
+
+function presenceCounts(data: State, battleId: number) {
+  const rows = data.presence.filter((p) => p.battleId === battleId);
+  const active = data.members.filter((m) => m.active === 1);
+  return {
+    confirmado: rows.filter((p) => p.status === "confirmado").length,
+    talvez: rows.filter((p) => p.status === "talvez").length,
+    ausente: rows.filter((p) => p.status === "ausente").length,
+    semResposta: Math.max(0, active.length - rows.length),
+  };
+}
+
+function Hoje({ ctx }: { ctx: Ctx }) {
+  const { data, now, nextBattle } = ctx;
+  const weekly = nextWeekly(data.settings, now);
+  const targetDate = nextBattle ? new Date(nextBattle.startsAt) : weekly;
+  const counts = nextBattle ? presenceCounts(data, nextBattle.id) : null;
+  const lowSupplies = data.supplies.filter((s) => s.status !== "ok" || (s.needed > 0 && s.quantity < s.needed));
+  const priorityTargets = data.territories.filter((t) => t.priority >= 2).sort((a, b) => b.priority - a.priority);
+  const ours = data.territories.filter((t) => t.status === "nossa");
+  const noLegion = data.members.filter((m) => m.active === 1 && !m.legionId);
+  const activeMembers = data.members.filter((m) => m.active === 1);
+  const inactiveMembers = data.members.filter((m) => m.active !== 1);
+  // Suprimentos agrupados pelo destino; sem destino vai por último.
+  const supplyGroups = useMemo(() => {
+    const groups = new Map<string, Supply[]>();
+    for (const s of data.supplies) {
+      const label = supplyDestinationLabel(data, s) || "Sem destino definido";
+      groups.set(label, [...(groups.get(label) ?? []), s]);
+    }
+    return [...groups.entries()]
+      .map(([label, items]) => ({ label, items, semDestino: label === "Sem destino definido" }))
+      .sort((a, b) => Number(a.semDestino) - Number(b.semDestino) || a.label.localeCompare(b.label));
+  }, [data]);
+  const daysLabel = data.settings.battleDays.split(",").map((s) => DAY_NAMES[Number(s.trim())] ?? "").filter(Boolean).join(", ");
+
+  return (
+    <div className="space-y-4">
+      <section className="panel-ice rounded-2xl border border-[var(--accent)] p-5 shadow-[0_0_32px_var(--glow-soft)]">
+        <p className="text-[13px] font-medium uppercase tracking-widest text-[var(--dim)]">Próxima batalha</p>
+        {targetDate ? (
+          <>
+            <p className="font-display ice-glow mt-1 text-5xl font-extrabold uppercase text-[var(--accent)]">{countdownLabel(targetDate, now)}</p>
+            <p className="mt-1 text-sm text-[var(--dim)]">
+              {nextBattle ? `${nextBattle.title} · ` : "Pelo calendário semanal · "}
+              {fmtDateTime(targetDate.toISOString())}
+              {nextBattle?.targetId ? ` · Alvo: ${territoryName(data, nextBattle.targetId)}` : ""}
+            </p>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-[var(--dim)]">Sem batalha planejada e sem dias no calendário.{ctx.isGuerra ? " Ajusta em Guia e ajustes." : ""}</p>
+        )}
+        <p className="mt-2 text-[13px] text-[var(--dim)]">
+          Calendário: {daysLabel || "—"} · {data.settings.battleStart}–{data.settings.battleEnd}
+          {data.settings.meetingPoint ? ` · Encontro: ${data.settings.meetingPoint}` : ""}
+        </p>
+        {ctx.isGuerra && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Btn variant="primary" onClick={() => ctx.go("batalhas")}><Swords size={16} /> Planejar batalha</Btn>
+          </div>
+        )}
+      </section>
+
+      {/* Mapa já aberto na tela Hoje, com a mesma navegação da aba Mapa */}
+      <MapaHoje ctx={ctx} />
+
+      {ctx.isGuerra && data.settings.seeded === 0 && data.territories.length === 0 && (
+        <Panel title="Começar pelo mapa">
+          <p className="mb-3 text-sm text-[var(--dim)]">
+            Carrega os territórios dos 6 reinos do mapa base (Muspelheim, Niflheim, Helheim, Asgard, Vanaheim e Alfheim, mais Recursos e Núcleo).
+            Depois é só marcar dono, estado e prioridade de cada cidade.
+          </p>
+          <Btn variant="primary" onClick={ctx.seed}><Castle size={16} /> Carregar territórios dos reinos</Btn>
+        </Panel>
+      )}
+
+      {/* Área Batalha: para onde ir */}
+      <Panel
+        title="Batalha — para onde ir"
+        action={ctx.isGuerra ? <Btn variant="chip" onClick={() => ctx.go("batalhas")}>Abrir batalhas</Btn> : undefined}
+      >
+        {nextBattle ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {nextBattle.targetId ? (
+                <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface2)] px-3 py-2 text-sm">
+                  <Crosshair size={16} className="shrink-0 text-[var(--accent)]" />
+                  <span>Alvo principal:</span>
+                  <TerritoryTarget data={data} id={nextBattle.targetId} width={64} />
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--dim)]">
+                  <Crosshair size={16} /> Alvo principal ainda não definido
+                </span>
+              )}
+              {nextBattle.secondaryTargetId && (
+                <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
+                  <span>2º alvo:</span>
+                  <TerritoryTarget data={data} id={nextBattle.secondaryTargetId} width={64} />
+                </span>
+              )}
+              {(nextBattle.meetingPoint || data.settings.meetingPoint) && (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
+                  📍 Encontro: <strong>{nextBattle.meetingPoint || data.settings.meetingPoint}</strong>
+                </span>
+              )}
+            </div>
+            {(nextBattle.strategy || nextBattle.planB) && (
+              <div className="grid gap-3 text-sm sm:grid-cols-2">
+                {nextBattle.strategy && (
+                  <div><p className="font-semibold text-[var(--accent)]">Estratégia</p><p className="line-clamp-4 whitespace-pre-wrap">{nextBattle.strategy}</p></div>
+                )}
+                {nextBattle.planB && (
+                  <div><p className="font-semibold text-[var(--accent)]">Plano B</p><p className="line-clamp-4 whitespace-pre-wrap">{nextBattle.planB}</p></div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-[var(--dim)]">
+            {ctx.isGuerra
+              ? "Nenhuma batalha planejada. Cria o plano com alvo principal e segundo alvo para todo mundo saber para onde ir."
+              : "Nenhuma batalha planejada ainda. Quando a liderança fechar o plano, os alvos aparecem aqui."}
+          </p>
+        )}
+
+        {(data.legions.length > 0 || data.teams.length > 0) && (
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {data.legions.length > 0 && (
+              <div>
+                <h3 className="font-display mb-1.5 font-bold">Destino das legiões</h3>
+                <ul className="space-y-1.5 text-sm">
+                  {data.legions.map((l) => (
+                    <li key={l.id} className="flex flex-wrap items-center gap-2">
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: l.color }} />
+                      <strong>{l.name}</strong>
+                      <span aria-hidden className="text-[var(--dim)]">→</span>
+                      <TerritoryTarget data={data} id={l.targetTerritoryId} width={52} />
+                      {l.objective && <span className="text-[var(--dim)]">· {l.objective}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {data.teams.length > 0 && (
+              <div>
+                <h3 className="font-display mb-1.5 font-bold">Destino das equipes</h3>
+                <ul className="space-y-1.5 text-sm">
+                  {data.teams.map((t) => {
+                    const slots = data.teamSlots.filter((s) => s.teamId === t.id);
+                    const filled = slots.filter((s) => s.memberId).length;
+                    return (
+                      <li key={t.id} className="flex flex-wrap items-center gap-2">
+                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color }} />
+                        <strong>{t.name}</strong>
+                        <span aria-hidden className="text-[var(--dim)]">→</span>
+                        <TerritoryTarget data={data} id={t.targetTerritoryId} width={52} />
+                        <span className="text-[var(--dim)]">
+                          {slots.length > 0 ? `${filled}/${slots.length} vagas preenchidas` : ""}
+                          {t.objective ? ` · ${t.objective}` : ""}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+
+        {priorityTargets.length > 0 && (
+          <div className="mt-4">
+            <h3 className="font-display mb-1.5 font-bold">Alvos prioritários no mapa</h3>
+            <ul className="divide-y divide-[var(--border)]">
+              {priorityTargets.map((t) => (
+                <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span className="inline-flex items-center gap-2">
+                    <TerritoryThumb territory={t} width={56} />
+                    <span>🎯 <strong>{t.name}</strong>{t.level ? ` · Nv. ${t.level}` : ""} · {t.region}</span>
+                  </span>
+                  <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[t.status] }}>
+                    {STATUS_LABEL[t.status]}{t.owner ? ` · ${t.owner}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {ctx.isGuerra && !nextBattle && data.legions.length === 0 && data.teams.length === 0 && priorityTargets.length === 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Btn variant="primary" onClick={() => ctx.go("batalhas")}><Swords size={16} /> Planejar batalha</Btn>
+            <Btn onClick={() => ctx.go("mapa")}><MapIcon size={16} /> Marcar alvos no mapa</Btn>
+          </div>
+        )}
+      </Panel>
+
+      {/* Área Suprimentos: para onde levar */}
+      <Panel
+        title="Suprimentos — para onde levar"
+        action={ctx.isGuerra ? <Btn variant="chip" onClick={() => ctx.go("suprimentos")}>Abrir suprimentos</Btn> : undefined}
+      >
+        {data.supplies.length === 0 ? (
+          <div>
+            <p className="mb-3 text-sm text-[var(--dim)]">
+              {ctx.isGuerra
+                ? "Nenhum suprimento controlado. Cadastra os itens com responsável e destino para todo mundo saber o que levar e para onde."
+                : "Nenhum suprimento controlado ainda."}
+            </p>
+            {ctx.isGuerra && <Btn variant="primary" onClick={() => ctx.go("suprimentos")}><Package size={16} /> Cadastrar suprimento</Btn>}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {supplyGroups.map((group) => (
+              <div key={group.label}>
+                <h3 className="font-display mb-1.5 flex flex-wrap items-center gap-2 font-bold">
+                  📍 {group.label}
+                  {group.semDestino && (
+                    <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 text-xs font-semibold text-[var(--danger)]">
+                      definir destino
+                    </span>
+                  )}
+                </h3>
+                <ul className="divide-y divide-[var(--border)]">
+                  {group.items.map((s) => (
+                    <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                      <span>
+                        <strong>{s.name}</strong>
+                        <span className="text-[var(--dim)]">
+                          {" "}· {s.quantity}{s.needed ? ` de ${s.needed}` : ""}
+                          {s.responsible ? ` · leva: ${s.responsible}` : " · sem responsável"}
+                        </span>
+                      </span>
+                      <span>{SUPPLY_STATUS[s.status]}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      {/* Área Clã: quem está ativo ou não */}
+      <Panel
+        title="Clã — quem está ativo"
+        action={ctx.isGuerra ? <Btn variant="chip" onClick={() => ctx.go("cla")}>Abrir clã</Btn> : undefined}
+      >
+        {data.members.length === 0 ? (
+          <div>
+            <p className="mb-3 text-sm text-[var(--dim)]">
+              {ctx.isGuerra
+                ? "Nenhum membro cadastrado. Cadastra a galera com a classe de cada um para todo mundo ver quem está ativo."
+                : "Nenhum membro cadastrado ainda."}
+            </p>
+            {ctx.isGuerra && <Btn variant="primary" onClick={() => ctx.go("cla")}><Users size={16} /> Cadastrar membros</Btn>}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--dim)]">
+              <strong className="text-[var(--text)]">{activeMembers.length} ativos</strong>
+              {" · "}{inactiveMembers.length} inativos
+              {" · "}{data.legions.length} legiões · {data.teams.length} equipes
+              {noLegion.length > 0 ? ` · ${noLegion.length} sem legião` : ""}
+              {nextBattle && counts
+                ? ` · presença: ✅ ${counts.confirmado} · 🤔 ${counts.talvez} · ❌ ${counts.ausente} · ⏳ ${counts.semResposta}`
+                : ""}
+            </p>
+            {activeMembers.length > 0 ? (
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {activeMembers.map((m) => {
+                  const p = nextBattle ? data.presence.find((x) => x.battleId === nextBattle.id && x.memberId === m.id) : undefined;
+                  const legion = data.legions.find((l) => l.id === m.legionId);
+                  return (
+                    <li key={m.id} className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-sm">
+                      <ClassIcon className={m.className} size={34} />
+                      <span className="min-w-0 flex-1">
+                        <strong className="block truncate">{m.name}</strong>
+                        <span className="block truncate text-xs text-[var(--dim)]">
+                          {m.className || "classe não definida"}
+                          {m.level ? ` · Nv. ${m.level}` : ""}
+                          {legion ? ` · ${legion.name}` : ""}
+                        </span>
+                      </span>
+                      {nextBattle && (
+                        <span
+                          className="shrink-0 text-base"
+                          title={p ? { confirmado: "Confirmado na próxima batalha", talvez: "Talvez na próxima batalha", ausente: "Ausente na próxima batalha" }[p.status] : "Sem resposta para a próxima batalha"}
+                          aria-label={p ? { confirmado: "Confirmado", talvez: "Talvez", ausente: "Ausente" }[p.status] : "Sem resposta"}
+                        >
+                          {p ? { confirmado: "✅", talvez: "🤔", ausente: "❌" }[p.status] : "⏳"}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-[var(--dim)]">Ninguém ativo no momento.</p>
+            )}
+            {inactiveMembers.length > 0 && (
+              <details>
+                <summary className="cursor-pointer text-sm font-medium text-[var(--dim)]">
+                  Inativos / afastados ({inactiveMembers.length})
+                </summary>
+                <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {inactiveMembers.map((m) => (
+                    <li key={m.id} className="flex items-center gap-2.5 rounded-xl border border-dashed border-[var(--border)] px-3 py-2 text-sm opacity-70">
+                      <ClassIcon className={m.className} size={30} />
+                      <span className="min-w-0">
+                        <strong className="block truncate line-through">{m.name}</strong>
+                        <span className="block truncate text-xs text-[var(--dim)]">{m.className || "classe não definida"}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
+      </Panel>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Panel title="Território">
+          <ul className="space-y-1 text-sm">
+            <li>Cidades nossas: <strong>{ours.length}</strong></li>
+            <li>Aliadas: <strong>{data.territories.filter((t) => t.status === "aliada").length}</strong></li>
+            <li>Inimigas: <strong>{data.territories.filter((t) => t.status === "inimiga").length}</strong></li>
+            <li>A confirmar: <strong>{data.territories.filter((t) => t.status === "desconhecida").length}</strong></li>
+          </ul>
+        </Panel>
+        <Panel title="Alertas">
+          {lowSupplies.length === 0 && priorityTargets.length === 0 ? (
+            <p className="text-sm text-[var(--dim)]">Nada pegando fogo. 🔥</p>
+          ) : (
+            <ul className="space-y-1.5 text-sm">
+              {lowSupplies.map((s) => (
+                <li key={s.id} className="flex gap-1.5"><AlertTriangle size={15} className="mt-0.5 shrink-0 text-[var(--danger)]" />{s.name}: {s.quantity}/{s.needed || "?"}</li>
+              ))}
+              {priorityTargets.slice(0, 3).map((t) => (
+                <li key={t.id} className="flex gap-1.5"><Crosshair size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />Alvo prioritário: {t.name}</li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+    </div>
+  );
+}
+
+// Login do General: onde o general se cadastra (logado, pelo convite
+// do dono) para o dono ou quem tem a tag dar o cargo Guerra. Quem já
+// tem o cargo vê aqui o registro de quem se cadastrou e aprova.
+function LoginGeneral({ ctx }: { ctx: Ctx }) {
+  const access = ctx.data.access;
+  const [nick, setNick] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  if (ctx.isGuerra) {
+    return (
+      <div className="space-y-4">
+        <Panel title="Login do General">
+          <p className="text-sm text-[var(--dim)]">
+            Você já tem o cargo <strong className="text-[var(--text)]">Guerra</strong>
+            {access.isOwner ? " (dono da central)" : access.name ? ` (${access.name})` : ""}.
+            Abaixo fica o registro de quem se cadastrou como General: aprova para dar o cargo Guerra
+            ou recusa o cadastro. Só o dono ou quem já tem a tag pode dar o cargo.
+          </p>
+          <div className="mt-3">
+            <Btn onClick={ctx.authSignOut}>Sair</Btn>
+          </div>
+        </Panel>
+        <CargoGuerra ctx={ctx} />
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      <Panel title="Login do General">
+        <p className="text-sm text-[var(--dim)]">
+          Área dos generais da liderança. O público normal vê só a tela <strong className="text-[var(--text)]">Hoje</strong>;
+          Mapa, Facções, Batalhas, Clã, Legiões, Equipes, Suprimentos, Diplomacia, Histórico e Guia e ajustes
+          só abrem para quem tem o cargo <strong className="text-[var(--text)]">Guerra</strong>.
+        </p>
+        {access.loggedIn ? (
+          <div className="mt-4 space-y-3">
+            <p className="flex items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface2)] px-3 py-2 text-sm">
+              <Shield size={16} className="shrink-0 text-[var(--accent)]" />
+              {access.pendingRequest
+                ? <>Cadastro de General registrado{access.name ? ` (${access.name})` : ""} — aguardando o dono ou quem tem a tag Guerra aprovar. Quando aprovarem, as áreas da liderança abrem aqui mesmo.</>
+                : <>Você está logado{access.name ? ` como ${access.name}` : ""}. Cadastra-se como General para o dono ver seu nome na lista e te dar o cargo Guerra.</>}
+            </p>
+            <form
+              onSubmit={(e: FormEvent) => { e.preventDefault(); ctx.requestGuerra(nick.trim()); }}
+              className="flex flex-wrap items-end gap-2"
+            >
+              <div className="min-w-52 flex-1">
+                <Field label="Nick no jogo (opcional)">
+                  <input value={nick} onChange={(e) => setNick(e.target.value)} maxLength={60} placeholder="Ex.: kamaroo" />
+                </Field>
+              </div>
+              <Btn variant="primary" type="submit">
+                <Crown size={16} /> {access.pendingRequest ? "Atualizar nick" : "Cadastrar-se como General"}
+              </Btn>
+              <Btn onClick={ctx.authSignOut}>Sair</Btn>
+            </form>
+          </div>
+        ) : (
+          <form
+            className="mt-4 space-y-3"
+            onSubmit={(e: FormEvent) => { e.preventDefault(); ctx.authSignIn({ email, password }); }}
+          >
+            <Field label="Nick no jogo (só no cadastro)">
+              <input value={nick} onChange={(e) => setNick(e.target.value)} maxLength={60} placeholder="Ex.: kamaroo" autoComplete="nickname" />
+            </Field>
+            <Field label="E-mail">
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com" autoComplete="email" />
+            </Field>
+            <Field label="Senha">
+              <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Btn variant="primary" type="submit"><Crown size={16} /> Entrar</Btn>
+              <Btn onClick={() => ctx.authSignUp({ email, password, nick })}>Cadastrar</Btn>
+            </div>
+            <p className="text-[13px] text-[var(--dim)]">
+              Quem se cadastra fica registrado aqui para o dono (ou quem já tem a tag Guerra) dar o cargo.
+              Sem o cargo, continua vendo só a tela Hoje.
+            </p>
+          </form>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+const REGIONS: Array<{ id: string; label: string; color: string; cx: number; cy: number }> = [
+  { id: "Muspelheim", label: "Muspelheim", color: "#d64541", cx: 22, cy: 36 },
+  { id: "Niflheim", label: "Niflheim", color: "#35a8dd", cx: 54, cy: 18 },
+  { id: "Helheim", label: "Helheim", color: "#9b59d0", cx: 74, cy: 40 },
+  { id: "Asgard", label: "Asgard", color: "#d9a441", cx: 23, cy: 68 },
+  { id: "Vanaheim", label: "Vanaheim", color: "#e07b39", cx: 41, cy: 86 },
+  { id: "Alfheim", label: "Alfheim", color: "#57ab5a", cx: 70, cy: 72 },
+  { id: "Recursos", label: "Recursos", color: "#7fd8cf", cx: 48, cy: 54 },
+  { id: "Núcleo", label: "Núcleo", color: "#ffd94d", cx: 48, cy: 50 },
+];
+
+// Navegação do mapa: escala + deslocamento (px) do conteúdo dentro da
+// janela. Zoom só pelos botões de lupa (+/−): scroll do mouse, pinça
+// e clique duplo não dão zoom (o scroll brigava com o da página).
+// Arrastar com o mouse/dedo move o mapa quando ampliado.
+// Usado na aba Mapa e na caixa de mapa da tela Hoje.
+function useMapView() {
+  const [view, setView] = useState({ scale: 1, tx: 0, ty: 0 });
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const dragState = useRef<{ moved: boolean }>({ moved: false });
+
+  const clampView = (v: { scale: number; tx: number; ty: number }) => {
+    const el = viewportRef.current;
+    const scale = Math.min(6, Math.max(1, v.scale));
+    if (!el) return { scale, tx: v.tx, ty: v.ty };
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    return {
+      scale,
+      tx: Math.min(0, Math.max(w - w * scale, v.tx)),
+      ty: Math.min(0, Math.max(h - h * scale, v.ty)),
+    };
+  };
+
+  const zoomAt = (factor: number, px?: number, py?: number) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const cx = px ?? el.clientWidth / 2;
+    const cy = py ?? el.clientHeight / 2;
+    setView((v) => {
+      const scale = Math.min(6, Math.max(1, v.scale * factor));
+      const k = scale / v.scale;
+      return clampView({ scale, tx: cx - (cx - v.tx) * k, ty: cy - (cy - v.ty) * k });
+    });
+  };
+
+  const goRegion = (r: (typeof REGIONS)[number]) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const scale = r.id === "Núcleo" ? 3.2 : 2.4;
+    setView(clampView({
+      scale,
+      tx: el.clientWidth / 2 - (r.cx / 100) * el.clientWidth * scale,
+      ty: el.clientHeight / 2 - (r.cy / 100) * el.clientHeight * scale,
+    }));
+  };
+
+  const resetView = () => setView({ scale: 1, tx: 0, ty: 0 });
+
+  const focusTerritory = (t: Territory) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    setView((v) => {
+      const scale = Math.max(v.scale, 2.4);
+      return clampView({
+        scale,
+        tx: el.clientWidth / 2 - (t.x / 100) * el.clientWidth * scale,
+        ty: el.clientHeight / 2 - (t.y / 100) * el.clientHeight * scale,
+      });
+    });
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    dragState.current.moved = false;
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const prev = pointers.current.get(e.pointerId);
+    if (!prev) return;
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (Math.abs(dx) + Math.abs(dy) > 2) dragState.current.moved = true;
+    if (view.scale > 1) {
+      setView((v) => clampView({ ...v, tx: v.tx + dx, ty: v.ty + dy }));
+    }
+  };
+
+  const endPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId);
+  };
+
+  return {
+    view, viewportRef, dragState, zoomAt, goRegion, resetView, focusTerritory,
+    onPointerDown, onPointerMove, endPointer,
+  };
+}
+
+type MapView = ReturnType<typeof useMapView>;
+
+// Mapa interativo com marcador limpo em cada local (sem imagem
+// pequena do território): losango na cor do estado com o nível
+// dentro; borda de gelo = alvo prioritário, borda branca =
+// selecionado. Mesmo comportamento na aba Mapa e na tela Hoje.
+function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace }: {
+  territories: Territory[];
+  selectedId: number | null;
+  onSelect: (t: Territory) => void;
+  map: MapView;
+  placing?: boolean;
+  onPlace?: (x: number, y: number) => void;
+}) {
+  const { view, viewportRef, dragState, zoomAt, resetView } = map;
+  const pinWidth = Math.max(18, Math.min(28, 28 / Math.pow(view.scale, 0.65)));
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface2)]">
+      <div
+        ref={viewportRef}
+        role="application"
+        aria-label="Mapa base dos territórios. Arrasta para navegar e usa os botões de lupa para dar zoom."
+        className={`relative aspect-[3840/2170] w-full touch-none select-none ${placing ? "cursor-crosshair" : view.scale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+        onPointerDown={map.onPointerDown}
+        onPointerMove={map.onPointerMove}
+        onPointerUp={map.endPointer}
+        onPointerCancel={map.endPointer}
+      >
+        <div
+          className="absolute inset-0"
+          style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}
+          onClick={(e) => {
+            if (dragState.current.moved || !placing || !onPlace) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+            const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+            onPlace(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
+          }}
+        >
+          <img src={mapaBase} alt="Mapa base dos territórios do Ragnarok Yggdrasil: Muspelheim, Niflheim, Helheim, Asgard, Vanaheim e Alfheim" className="block h-full w-full" draggable={false} />
+          {/* Banner "Guerra do Território" (imagem enviada pelo usuário) sobre o "Select a Realm" do mapa base */}
+          <img
+            src={guerraDoTerritorio}
+            alt="Guerra do Território"
+            draggable={false}
+            className="pointer-events-none absolute left-0 top-0 block w-[24%] rounded-r-full"
+          />
+          {territories.map((t) => {
+            const selected = selectedId === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-label={`${t.name}, ${STATUS_LABEL[t.status]}${t.level ? `, nível ${t.level}` : ""}, ${t.region}`}
+                title={`${t.name} — ${STATUS_LABEL[t.status]}`}
+                onClick={(e) => { e.stopPropagation(); if (!dragState.current.moved) onSelect(t); }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 !min-h-0 p-0"
+                style={{
+                  left: `${t.x}%`, top: `${t.y}%`,
+                  width: pinWidth, height: pinWidth,
+                  zIndex: selected ? 30 : t.priority >= 2 ? 20 : 10,
+                }}
+              >
+                <span
+                  aria-hidden
+                  className="flex h-full w-full rotate-45 items-center justify-center rounded-[24%] font-black text-white shadow-md"
+                  style={{
+                    background: STATUS_COLOR[t.status],
+                    border: selected ? "3px solid #fff" : t.priority >= 2 ? "3px solid #7fe7ff" : "2px solid rgba(255,255,255,.9)",
+                    fontSize: Math.max(9, pinWidth * 0.42),
+                  }}
+                >
+                  <span className="-rotate-45">{t.level ?? "?"}</span>
+                </span>
+                {t.priority >= 2 && (
+                  <span aria-hidden className="absolute -right-2 -top-2.5 drop-shadow" style={{ fontSize: Math.max(10, pinWidth * 0.5) }}>🎯</span>
+                )}
+                {view.scale >= 1.7 && (
+                  <span
+                    className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/70 px-1 py-px font-semibold text-white"
+                    style={{ fontSize: 11 / view.scale }}
+                  >
+                    {t.name}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="absolute right-2 top-2 flex flex-col gap-1.5">
+        <Btn variant="chip" ariaLabel="Aproximar mapa" onClick={() => zoomAt(1.4)}><ZoomIn size={16} /></Btn>
+        <Btn variant="chip" ariaLabel="Afastar mapa" onClick={() => zoomAt(1 / 1.4)}><ZoomOut size={16} /></Btn>
+        <Btn variant="chip" ariaLabel="Ver mapa inteiro" onClick={resetView}><Maximize size={16} /></Btn>
+      </div>
+      <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-[11px] font-medium text-white">
+        {Math.round(view.scale * 100)}% · arrasta p/ navegar · lupa p/ zoom
+      </p>
+    </div>
+  );
+}
+
+// Caixa de mapa da tela Hoje: o mapa já aberto embaixo do banner da
+// próxima batalha, navegando igual ao da aba Mapa. Tocar num local
+// mostra o marcador e o estado dele logo abaixo.
+function MapaHoje({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const map = useMapView();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const selected = data.territories.find((t) => t.id === selectedId) ?? null;
+  const visible = data.territories;
+  return (
+    <Panel title="Mapa dos territórios">
+      {data.territories.length === 0 ? (
+        <Empty
+          text="Nenhum território ainda. Carrega os dos 6 reinos do mapa base para ver o mapa com os marcadores de cada local."
+          action={ctx.isGuerra ? <Btn variant="primary" onClick={ctx.seed}><Castle size={16} /> Carregar territórios dos reinos</Btn> : undefined}
+        />
+      ) : (
+        <div className="space-y-3">
+          <MapaInterativo
+            territories={visible}
+            selectedId={selectedId}
+            onSelect={(t) => setSelectedId(t.id)}
+            map={map}
+          />
+          {selected ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <TerritoryThumb territory={selected} width={112} />
+              <div className="min-w-0 text-sm">
+                <p className="font-display text-base font-bold">
+                  {selected.name}
+                  {selected.level ? <span className="text-[var(--dim)]"> · Nv. {selected.level}</span> : null}
+                  {selected.region ? <span className="text-[var(--dim)]"> · {selected.region}</span> : null}
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-2">
+                  <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[selected.status] }}>
+                    {STATUS_LABEL[selected.status]}{selected.owner ? ` · ${selected.owner}` : ""}
+                  </span>
+                  {selected.priority >= 2 && <span className="text-[var(--accent)]">🎯 alvo prioritário</span>}
+                </p>
+                {selected.defender && <p className="mt-1 text-[var(--dim)]">Defesa conhecida: {selected.defender}</p>}
+              </div>
+            </div>
+          ) : (
+            <p className="text-[13px] text-[var(--dim)]">
+              Cada pin é um marcador limpo: losango na cor do estado (nossa, aliada, inimiga, neutra ou a confirmar) com o nível dentro.
+              Toca num local para ver os detalhes, arrasta para navegar e usa a lupa (+/−) para dar zoom.
+            </p>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: string }) {
+  const { data } = ctx;
+  const map = useMapView();
+  const [filter, setFilter] = useState<string>("todas");
+
+  // Chegando pela aba Facções ("Ver no mapa"), já abre centrado no reino.
+  const goRegionInitial = map.goRegion;
+  useEffect(() => {
+    if (initialRegion === "todas") return;
+    const region = REGIONS.find((r) => r.id === initialRegion);
+    if (!region) return;
+    const raf = requestAnimationFrame(() => goRegionInitial(region));
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRegion]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<Territory | "new" | null>(null);
+  const [placing, setPlacing] = useState(false);
+  const [search, setSearch] = useState("");
+  const selected = data.territories.find((t) => t.id === selectedId) ?? null;
+  const visible = data.territories.filter((t) =>
+    (filter === "todas" || t.status === filter || (filter === "alvos" && t.priority >= 2)) &&
+    t.name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  const focusTerritory = (t: Territory) => {
+    setSelectedId(t.id);
+    map.focusTerritory(t);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          ["todas", "Todas"], ["nossa", "Nossas"], ["aliada", "Aliadas"],
+          ["inimiga", "Inimigas"], ["neutra", "Neutras"], ["desconhecida", "A confirmar"], ["alvos", "🎯 Alvos"],
+        ].map(([id, label]) => (
+          <Btn key={id} variant={filter === id ? "chipOn" : "chip"} onClick={() => setFilter(id ?? "todas")}>{label}</Btn>
+        ))}
+        <div className="ml-auto">
+          <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Território</Btn>
+        </div>
+      </div>
+      <input aria-label="Buscar território" placeholder="Buscar cidade…" value={search} onChange={(e) => setSearch(e.target.value)} />
+
+      {data.territories.length === 0 ? (
+        <Empty
+          text="Nenhum território ainda. Carrega os dos 6 reinos do mapa base ou cadastra manualmente."
+          action={<Btn variant="primary" onClick={ctx.seed}><Castle size={16} /> Carregar territórios dos reinos</Btn>}
+        />
+      ) : (
+        <MapaInterativo
+          territories={visible}
+          selectedId={selectedId}
+          onSelect={(t) => setSelectedId(t.id)}
+          map={map}
+          placing={placing}
+          onPlace={(x, y) => {
+            if (!selected) return;
+            ctx.saveTerritory({ ...selected, x, y });
+            setPlacing(false);
+          }}
+        />
+      )}
+      {placing && <p className="text-sm text-[var(--accent)]">Toca no mapa onde fica {selected?.name} para mover o pin.</p>}
+      <p className="text-[13px] text-[var(--dim)]">
+        Mapa base dos 6 reinos com {data.territories.length} territórios cadastrados
+        {data.territories.length < 76
+          ? ` — o jogo tem 76 cidades e 30 passagens, então ainda faltam ${76 - data.territories.length} sem nome confirmado; quando confirmar uma no jogo, cadastra pelo botão “Território”.`
+          : " — as 76 cidades do jogo (mais as 30 passagens entre elas)."}
+        {" "}Cada pin é um marcador limpo, sem imagem do local: losango na cor do estado com o nível dentro,
+        borda de gelo brilhante = alvo prioritário. Posições são aproximadas —
+        seleciona uma cidade e usa “Mover pin” para ajustar.
+        Nomes com observação “a confirmar” foram estimados pela simetria dos reinos ou traduzidos do mapa em inglês; confere no jogo e edita.
+      </p>
+
+      {selected && editing === null && (
+        <Panel
+          title={selected.name}
+          action={
+            <div className="flex gap-2">
+              <Btn variant="chip" onClick={() => focusTerritory(selected)}>Centralizar</Btn>
+              <Btn variant="chip" onClick={() => setPlacing(true)}>Mover pin</Btn>
+              <Btn variant="chip" onClick={() => setEditing(selected)}><Pencil size={14} /> Editar</Btn>
+            </div>
+          }
+        >
+          <div className="flex flex-wrap gap-4">
+            <TerritoryThumb territory={selected} width={168} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap gap-2 text-sm">
+                <span className="rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[selected.status] }}>
+                  {STATUS_LABEL[selected.status]}
+                </span>
+                {selected.level && <span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs">Nível {selected.level}</span>}
+                {selected.region && (() => {
+                  const faction = factionByName(data, selected.region);
+                  return (
+                    <span
+                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
+                      style={{ borderColor: faction?.color ?? "var(--border)" }}
+                    >
+                      {faction && <FactionBanner faction={faction} height={20} />}
+                      <span className={faction ? "font-faction" : undefined} style={{ color: faction?.color }}>
+                        {selected.region}
+                      </span>
+                      {faction?.god ? <span className="text-[var(--dim)]">· {faction.god}</span> : null}
+                    </span>
+                  );
+                })()}
+                {selected.priority > 0 && <span className="rounded-full border border-[var(--accent)] px-2.5 py-1 text-xs text-[var(--accent)]">Prioridade {selected.priority}/3</span>}
+              </div>
+              <dl className="mt-3 space-y-1 text-sm">
+                {selected.owner && <div><dt className="inline text-[var(--dim)]">Dono atual: </dt><dd className="inline font-medium">{selected.owner}</dd></div>}
+                {selected.defender && <div><dt className="inline text-[var(--dim)]">Defesa conhecida: </dt><dd className="inline">{selected.defender}</dd></div>}
+                {selected.notes && <p className="whitespace-pre-wrap pt-1">{selected.notes}</p>}
+                {!selected.owner && !selected.defender && !selected.notes && (
+                  <p className="text-[var(--dim)]">Sem dono/defesa registrados ainda — edita para preencher.</p>
+                )}
+              </dl>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {editing !== null && (
+        <TerritoryForm
+          key={editing === "new" ? "new" : editing.id}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveTerritory(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteTerritory(editing.id); setEditing(null); setSelectedId(null); } : undefined}
+        />
+      )}
+
+      {visible.length === 0 && data.territories.length > 0 && (
+        <Empty text="Nenhuma cidade nesse filtro/busca." />
+      )}
+    </div>
+  );
+}
+
+function TerritoryForm({ initial, onSave, onCancel, onDelete }: {
+  initial: Territory | null;
+  onSave: (v: Parameters<typeof api.saveTerritory>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [level, setLevel] = useState(initial?.level?.toString() ?? "");
+  const [region, setRegion] = useState(initial?.region ?? "");
+  const [owner, setOwner] = useState(initial?.owner ?? "");
+  const [status, setStatus] = useState<Territory["status"]>(initial?.status ?? "desconhecida");
+  const [priority, setPriority] = useState(initial?.priority ?? 0);
+  const [defender, setDefender] = useState(initial?.defender ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("Dá um nome para a cidade."); return; }
+    onSave({
+      ...(initial ? { id: initial.id } : {}),
+      name: name.trim(),
+      level: level ? Number(level) : null,
+      region, owner, status, priority,
+      x: initial?.x ?? 50, y: initial?.y ?? 50,
+      defender, notes,
+    });
+  };
+
+  return (
+    <Panel title={initial ? `Editar ${initial.name}` : "Novo território"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome da cidade *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveTerritory.name} /></Field>
+        <Field label="Nível"><input type="number" {...FIELDS.saveTerritory.level} value={level} onChange={(e) => setLevel(e.target.value)} /></Field>
+        <Field label="Região / reino do mapa">
+          <input value={region} onChange={(e) => setRegion(e.target.value)} {...FIELDS.saveTerritory.region} placeholder="Muspelheim, Asgard, Recursos, Núcleo…" list="regioes-mapa" />
+          <datalist id="regioes-mapa">
+            {REGIONS.map((r) => <option key={r.id} value={r.id} />)}
+          </datalist>
+        </Field>
+        <Field label="Dono atual (guild/reino)"><input value={owner} onChange={(e) => setOwner(e.target.value)} {...FIELDS.saveTerritory.owner} /></Field>
+        <Field label="Estado para nós">
+          <select value={status} onChange={(e) => setStatus(e.target.value as Territory["status"])}>
+            {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Prioridade de alvo (0–3)">
+          <select value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+            <option value={0}>0 — nenhuma</option>
+            <option value={1}>1 — baixa</option>
+            <option value={2}>2 — alta 🎯</option>
+            <option value={3}>3 — máxima 🎯🎯</option>
+          </select>
+        </Field>
+        <Field label="Defesa conhecida"><input value={defender} onChange={(e) => setDefender(e.target.value)} {...FIELDS.saveTerritory.defender} placeholder="Quem defende, força estimada…" /></Field>
+        <Field label="Observações"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveTerritory.notes} /></Field>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function Batalhas({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const [editing, setEditing] = useState<Battle | "new" | null>(null);
+  const [openId, setOpenId] = useState<number | null>(ctx.nextBattle?.id ?? null);
+  const upcoming = data.battles.filter((b) => b.status === "planejada" || b.status === "andamento");
+  const open = data.battles.find((b) => b.id === openId) ?? null;
+
+  const newFromSchedule = (): Battle | "new" => "new";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">Calendário e planos</h2>
+        <Btn variant="primary" onClick={() => setEditing(newFromSchedule())}><Plus size={16} /> Nova batalha</Btn>
+      </div>
+
+      {editing !== null && (
+        <BattleForm
+          key={editing === "new" ? "new" : editing.id}
+          ctx={ctx}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveBattle(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteBattle(editing.id); setEditing(null); setOpenId(null); } : undefined}
+        />
+      )}
+
+      {upcoming.length === 0 && editing === null && (
+        <Empty text="Nenhuma batalha planejada. Cria o plano da próxima guerra: alvo, estratégia, plano B e presença." />
+      )}
+
+      <ul className="space-y-3">
+        {upcoming.map((b) => {
+          const c = presenceCounts(data, b.id);
+          return (
+            <li key={b.id} className="panel-ice rounded-2xl border border-[var(--border)] p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-display text-lg font-bold">{b.title}</p>
+                  <p className="text-sm text-[var(--dim)]">
+                    {fmtDateTime(b.startsAt)} · {BATTLE_STATUS[b.status]}
+                  </p>
+                  {(b.targetId || b.secondaryTargetId) && (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                      {b.targetId && (
+                        <span className="inline-flex items-center gap-2">
+                          <span aria-hidden>🎯</span>
+                          <TerritoryTarget data={data} id={b.targetId} width={64} />
+                        </span>
+                      )}
+                      {b.secondaryTargetId && (
+                        <span className="inline-flex items-center gap-2">
+                          <span className="text-[var(--dim)]">2º alvo:</span>
+                          <TerritoryTarget data={data} id={b.secondaryTargetId} width={64} />
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  <p className="mt-1 text-sm">✅ {c.confirmado} · 🤔 {c.talvez} · ❌ {c.ausente} · ⏳ {c.semResposta} sem resposta</p>
+                </div>
+                <div className="flex gap-2">
+                  <Btn variant="chip" onClick={() => setOpenId(openId === b.id ? null : b.id)}>
+                    {openId === b.id ? "Fechar" : "Abrir plano"}
+                  </Btn>
+                  <Btn variant="chip" onClick={() => setEditing(b)}><Pencil size={14} /> Editar</Btn>
+                </div>
+              </div>
+              {open?.id === b.id && <BattleDetail ctx={ctx} battle={b} />}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function BattleDetail({ ctx, battle }: { ctx: Ctx; battle: Battle }) {
+  const { data } = ctx;
+  const [checkText, setCheckText] = useState("");
+  const [copied, setCopied] = useState(false);
+  const items = data.checklist.filter((i) => i.battleId === battle.id);
+  const activeMembers = data.members.filter((m) => m.active === 1);
+
+  const orderText = useMemo(() => buildOrder(ctx, battle), [ctx, battle]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(orderText);
+      setCopied(true);
+      ctx.notify("Ordem do dia copiada. Cola no WhatsApp/Discord do clã.");
+    } catch {
+      ctx.notify("Não deu para copiar automaticamente — seleciona o texto e copia manualmente.");
+    }
+  };
+
+  return (
+    <div className="mt-4 space-y-4 border-t border-[var(--border)] pt-4">
+      {(battle.meetingPoint || battle.strategy || battle.planB) && (
+        <div className="grid gap-3 text-sm sm:grid-cols-3">
+          {battle.meetingPoint && <div><p className="font-semibold text-[var(--accent)]">Ponto de encontro</p><p className="whitespace-pre-wrap">{battle.meetingPoint}</p></div>}
+          {battle.strategy && <div><p className="font-semibold text-[var(--accent)]">Estratégia</p><p className="whitespace-pre-wrap">{battle.strategy}</p></div>}
+          {battle.planB && <div><p className="font-semibold text-[var(--accent)]">Plano B</p><p className="whitespace-pre-wrap">{battle.planB}</p></div>}
+        </div>
+      )}
+
+      <div>
+        <h3 className="font-display mb-2 font-bold">Presença</h3>
+        {activeMembers.length === 0 ? (
+          <Empty text="Cadastra os membros na aba Clã para marcar presença." action={<Btn onClick={() => ctx.go("cla")}>Ir para o Clã</Btn>} />
+        ) : (
+          <ul className="divide-y divide-[var(--border)]">
+            {activeMembers.map((m) => {
+              const p = data.presence.find((x) => x.battleId === battle.id && x.memberId === m.id);
+              const legion = data.legions.find((l) => l.id === m.legionId);
+              return (
+                <li key={m.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  <ClassIcon className={m.className} size={32} />
+                  <span className="min-w-36 flex-1">
+                    <strong>{m.name}</strong>
+                    <span className="text-[var(--dim)]">
+                      {m.className ? ` · ${m.className}` : ""}{legion ? ` · ${legion.name}` : ""}
+                    </span>
+                  </span>
+                  <span className="flex gap-1" role="group" aria-label={`Presença de ${m.name}`}>
+                    {([
+                      ["confirmado", "✅ Vai"], ["talvez", "🤔 Talvez"], ["ausente", "❌ Não vai"],
+                    ] as const).map(([status, label]) => (
+                      <Btn
+                        key={status}
+                        variant={p?.status === status ? "chipOn" : "chip"}
+                        onClick={() =>
+                          p?.status === status
+                            ? ctx.clearPresence({ battleId: battle.id, memberId: m.id })
+                            : ctx.setPresence({ battleId: battle.id, memberId: m.id, status, functionName: p?.functionName ?? "" })
+                        }
+                      >
+                        {label}
+                      </Btn>
+                    ))}
+                  </span>
+                  <input
+                    aria-label={`Função de ${m.name} nesta batalha`}
+                    placeholder="Função (ex.: suporte)"
+                    defaultValue={p?.functionName ?? ""}
+                    key={`${m.id}-${p?.functionName ?? ""}`}
+                    className="!w-44"
+                    {...FIELDS.setPresence.functionName}
+                    onBlur={(e) => {
+                      if (p && e.target.value !== p.functionName) {
+                        ctx.setPresence({ battleId: battle.id, memberId: m.id, status: p.status, functionName: e.target.value });
+                      }
+                    }}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <h3 className="font-display mb-2 font-bold">Checklist de preparação</h3>
+        <ul className="space-y-1.5">
+          {items.map((item) => (
+            <li key={item.id} className="flex items-center gap-2 text-sm">
+              <label className="flex flex-1 cursor-pointer items-center gap-2 py-1">
+                <input
+                  type="checkbox"
+                  className="!w-5 shrink-0"
+                  checked={item.done === 1}
+                  onChange={(e) => ctx.saveChecklist({ id: item.id, battleId: battle.id, text: item.text, done: e.target.checked ? 1 : 0 })}
+                />
+                <span className={item.done === 1 ? "text-[var(--dim)] line-through" : ""}>{item.text}</span>
+              </label>
+              <Btn variant="chip" ariaLabel={`Remover item ${item.text}`} onClick={() => ctx.deleteChecklist(item.id)}>
+                <Trash2 size={14} />
+              </Btn>
+            </li>
+          ))}
+          {items.length === 0 && <li className="text-sm text-[var(--dim)]">Nenhum item ainda. Ex.: “Distribuir suprimentos”, “Fechar legiões”.</li>}
+        </ul>
+        <form
+          className="mt-2 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!checkText.trim()) return;
+            ctx.saveChecklist({ battleId: battle.id, text: checkText.trim(), done: 0 });
+            setCheckText("");
+          }}
+        >
+          <input aria-label="Novo item do checklist" placeholder="Novo item…" value={checkText} onChange={(e) => setCheckText(e.target.value)} {...FIELDS.saveChecklistItem.text} />
+          <Btn variant="primary" type="submit"><Plus size={16} /> Adicionar</Btn>
+        </form>
+      </div>
+
+      <div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display font-bold">Ordem do dia (WhatsApp/Discord)</h3>
+          <Btn variant="primary" onClick={copy}><ClipboardCopy size={16} /> {copied ? "Copiada!" : "Copiar ordem do dia"}</Btn>
+        </div>
+        <textarea aria-label="Texto da ordem do dia" readOnly rows={12} value={orderText} className="font-mono !text-[13px]" />
+      </div>
+    </div>
+  );
+}
+
+function buildOrder(ctx: Ctx, battle: Battle): string {
+  const { data } = ctx;
+  const lines: string[] = [];
+  lines.push(`⚔️ ${data.settings.guildName} — ${battle.title}`);
+  lines.push(`🗓️ ${fmtDateTime(battle.startsAt)}`);
+  if (battle.targetId) lines.push(`🎯 Alvo principal: ${territoryName(data, battle.targetId)}`);
+  if (battle.secondaryTargetId) lines.push(`🎯 Segundo alvo: ${territoryName(data, battle.secondaryTargetId)}`);
+  const meeting = battle.meetingPoint || data.settings.meetingPoint;
+  if (meeting) lines.push(`📍 Encontro: ${meeting}`);
+  if (battle.strategy) lines.push(`\n📜 Estratégia:\n${battle.strategy}`);
+  if (battle.planB) lines.push(`\n🛡️ Plano B:\n${battle.planB}`);
+
+  const confirmed = data.presence.filter((p) => p.battleId === battle.id && p.status === "confirmado");
+  if (data.legions.length > 0) {
+    lines.push("\n🛡️ Legiões:");
+    for (const legion of data.legions) {
+      const members = data.members.filter((m) => m.legionId === legion.id && m.active === 1);
+      const names = members.map((m) => {
+        const p = confirmed.find((x) => x.memberId === m.id);
+        return p ? `${m.name} ✅` : m.name;
+      });
+      const target = legion.targetTerritoryId ? ` → ${territoryName(data, legion.targetTerritoryId)}` : "";
+      lines.push(`• ${legion.name}${legion.commander ? ` (cmd. ${legion.commander})` : ""}${target}: ${names.join(", ") || "—"}`);
+      if (legion.objective) lines.push(`  Objetivo: ${legion.objective}`);
+    }
+    const semLegiao = data.members.filter((m) => m.active === 1 && !m.legionId);
+    if (semLegiao.length) lines.push(`• Sem legião: ${semLegiao.map((m) => m.name).join(", ")}`);
+  }
+  if (data.teams.length > 0) {
+    lines.push("\n👥 Equipes:");
+    for (const team of data.teams) {
+      const target = team.targetTerritoryId ? ` → ${territoryName(data, team.targetTerritoryId)}` : "";
+      lines.push(`• ${team.name}${target}${team.objective ? ` — ${team.objective}` : ""}`);
+      for (const slot of data.teamSlots.filter((s) => s.teamId === team.id)) {
+        const member = data.members.find((m) => m.id === slot.memberId);
+        const classLabel = slot.className || member?.className || "Qualquer classe";
+        lines.push(`  - ${classLabel}: ${member ? member.name : "vaga aberta"}${slot.functionName ? ` (${slot.functionName})` : ""}`);
+      }
+    }
+  }
+  const c = presenceCounts(data, battle.id);
+  lines.push(`\n👥 Presença: ✅ ${c.confirmado} confirmados · 🤔 ${c.talvez} talvez · ⏳ ${c.semResposta} sem resposta`);
+  if (data.supplies.length > 0) {
+    lines.push("\n📦 Suprimentos — para onde levar:");
+    for (const s of data.supplies) {
+      const dest = supplyDestinationLabel(data, s);
+      lines.push(`• ${s.name} (${s.quantity}${s.needed ? `/${s.needed}` : ""})${dest ? ` → ${dest}` : " → destino a definir"}${s.responsible ? ` · leva: ${s.responsible}` : ""}${s.status !== "ok" ? ` · ${SUPPLY_STATUS[s.status]}` : ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+function BattleForm({ ctx, initial, onSave, onCancel, onDelete }: {
+  ctx: Ctx;
+  initial: Battle | null;
+  onSave: (v: Parameters<typeof api.saveBattle>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const { data } = ctx;
+  const defaultStart = useMemo(() => {
+    const weekly = nextWeekly(data.settings, new Date());
+    const d = weekly ?? new Date(Date.now() + 86400000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }, [data.settings]);
+
+  const [title, setTitle] = useState(initial?.title ?? "Guerra do Território");
+  const [startsAt, setStartsAt] = useState(initial?.startsAt.slice(0, 16) ?? defaultStart);
+  const [targetId, setTargetId] = useState<string>(initial?.targetId?.toString() ?? "");
+  const [secondaryTargetId, setSecondaryTargetId] = useState<string>(initial?.secondaryTargetId?.toString() ?? "");
+  const [meetingPoint, setMeetingPoint] = useState(initial?.meetingPoint ?? data.settings.meetingPoint);
+  const [strategy, setStrategy] = useState(initial?.strategy ?? "");
+  const [planB, setPlanB] = useState(initial?.planB ?? "");
+  const [status, setStatus] = useState<Battle["status"]>(initial?.status ?? "planejada");
+  const [result, setResult] = useState(initial?.result ?? "");
+  const [lessons, setLessons] = useState(initial?.lessons ?? "");
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) { setError("Dá um título para a batalha."); return; }
+    if (!startsAt) { setError("Escolhe a data e hora da batalha."); return; }
+    onSave({
+      ...(initial ? { id: initial.id } : {}),
+      title: title.trim(), startsAt, endsAt: initial?.endsAt ?? "",
+      targetId: targetId ? Number(targetId) : null,
+      secondaryTargetId: secondaryTargetId ? Number(secondaryTargetId) : null,
+      meetingPoint, strategy, planB, status, result, lessons,
+    });
+  };
+
+  const territoryOptions = (
+    <>
+      <option value="">— nenhum —</option>
+      {data.territories.map((t) => (
+        <option key={t.id} value={t.id}>{t.name}{t.level ? ` (Nv. ${t.level})` : ""} — {STATUS_LABEL[t.status]}</option>
+      ))}
+    </>
+  );
+
+  return (
+    <Panel title={initial ? `Editar ${initial.title}` : "Nova batalha"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Título *"><input value={title} onChange={(e) => setTitle(e.target.value)} {...FIELDS.saveBattle.title} /></Field>
+        <Field label="Data e hora *"><input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></Field>
+        <Field label="Alvo principal"><select value={targetId} onChange={(e) => setTargetId(e.target.value)}>{territoryOptions}</select></Field>
+        <Field label="Segundo alvo"><select value={secondaryTargetId} onChange={(e) => setSecondaryTargetId(e.target.value)}>{territoryOptions}</select></Field>
+        <Field label="Ponto de encontro"><input value={meetingPoint} onChange={(e) => setMeetingPoint(e.target.value)} {...FIELDS.saveBattle.meetingPoint} /></Field>
+        <Field label="Estado">
+          <select value={status} onChange={(e) => setStatus(e.target.value as Battle["status"])}>
+            {Object.entries(BATTLE_STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Estratégia"><textarea rows={3} value={strategy} onChange={(e) => setStrategy(e.target.value)} {...FIELDS.saveBattle.strategy} placeholder="Rota, ordem de ataque, quem segura o quê…" /></Field>
+        <Field label="Plano B"><textarea rows={3} value={planB} onChange={(e) => setPlanB(e.target.value)} {...FIELDS.saveBattle.planB} placeholder="Se o alvo estiver defendido demais…" /></Field>
+        {(status === "concluida" || initial?.status === "concluida") && (
+          <>
+            <Field label="Resultado"><textarea rows={2} value={result} onChange={(e) => setResult(e.target.value)} {...FIELDS.saveBattle.result} placeholder="Cidades ganhas/perdidas, placar…" /></Field>
+            <Field label="Lições aprendidas"><textarea rows={2} value={lessons} onChange={(e) => setLessons(e.target.value)} {...FIELDS.saveBattle.lessons} /></Field>
+          </>
+        )}
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar batalha</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function Cla({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const [editing, setEditing] = useState<Member | "new" | null>(null);
+  const [search, setSearch] = useState("");
+  const [onlyActive, setOnlyActive] = useState(true);
+  const members = data.members.filter(
+    (m) => (!onlyActive || m.active === 1) && m.name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">Membros do clã ({data.members.filter((m) => m.active === 1).length} ativos)</h2>
+        <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Novo membro</Btn>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Buscar membro" placeholder="Buscar membro…" value={search} onChange={(e) => setSearch(e.target.value)} className="!w-auto min-w-52 flex-1" />
+        <Btn variant={onlyActive ? "chipOn" : "chip"} onClick={() => setOnlyActive(!onlyActive)}>Só ativos</Btn>
+      </div>
+
+      {editing !== null && (
+        <MemberForm
+          key={editing === "new" ? "new" : editing.id}
+          ctx={ctx}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveMember(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteMember(editing.id); setEditing(null); } : undefined}
+        />
+      )}
+
+      {members.length === 0 && editing === null ? (
+        <Empty text="Nenhum membro cadastrado ainda. Cadastra a galera com classe, pacto e legião para montar a presença das guerras." />
+      ) : (
+        <Panel>
+          <ul className="divide-y divide-[var(--border)]">
+            {members.map((m) => {
+              const legion = data.legions.find((l) => l.id === m.legionId);
+              return (
+                <li key={m.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                  <ClassIcon className={m.className} size={36} />
+                  <span className="min-w-44 flex-1">
+                    <strong className={m.active === 0 ? "text-[var(--dim)] line-through" : ""}>{m.name}</strong>
+                    <span className={m.active === 1 ? "ml-2 rounded-full border border-[var(--ok)] px-2 py-0.5 text-xs font-semibold text-[var(--ok)]" : "ml-2 rounded-full border border-[var(--border)] px-2 py-0.5 text-xs font-semibold text-[var(--dim)]"}>
+                      {m.active === 1 ? "Ativo" : "Inativo"}
+                    </span>
+                    <span className="text-[var(--dim)]">
+                      {m.className ? ` · ${m.className}` : ""}{m.level ? ` Nv. ${m.level}` : ""}
+                      {m.pact ? ` · Pacto: ${m.pact}` : ""} · {m.role}
+                      {m.availability ? ` · ${m.availability}` : ""}
+                    </span>
+                    {m.notes && <span className="block text-[13px] text-[var(--dim)]">{m.notes}</span>}
+                  </span>
+                  {legion ? (
+                    <span className="rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ background: legion.color }}>{legion.name}</span>
+                  ) : (
+                    <span className="rounded-full border border-dashed border-[var(--border)] px-2.5 py-1 text-xs text-[var(--dim)]">sem legião</span>
+                  )}
+                  <Btn variant="chip" ariaLabel={`Editar ${m.name}`} onClick={() => setEditing(m)}><Pencil size={14} /> Editar</Btn>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function MemberForm({ ctx, initial, onSave, onCancel, onDelete }: {
+  ctx: Ctx;
+  initial: Member | null;
+  onSave: (v: Parameters<typeof api.saveMember>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [className, setClassName] = useState(initial?.className ?? "");
+  const [level, setLevel] = useState(initial?.level?.toString() ?? "");
+  const [pact, setPact] = useState(initial?.pact ?? "");
+  const [role, setRole] = useState(initial?.role ?? "Membro");
+  const [legionId, setLegionId] = useState(initial?.legionId?.toString() ?? "");
+  const [availability, setAvailability] = useState(initial?.availability ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [active, setActive] = useState(initial?.active ?? 1);
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("Qual o nick do membro?"); return; }
+    onSave({
+      ...(initial ? { id: initial.id } : {}),
+      name: name.trim(), className, level: level ? Number(level) : null,
+      pact, role, legionId: legionId ? Number(legionId) : null,
+      availability, notes, active,
+    });
+  };
+
+  return (
+    <Panel title={initial ? `Editar ${initial.name}` : "Novo membro"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nick *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveMember.name} /></Field>
+        <div className="sm:col-span-2">
+          <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">
+            Classe — escolhe pelo ícone (Bardo e Odalisca são classes distintas)
+          </span>
+          <ClassPicker value={className} onChange={setClassName} ariaLabel="Classe do membro" />
+          <input
+            aria-label="Outra classe ou evolução (texto livre)"
+            className="mt-2"
+            value={className}
+            onChange={(e) => setClassName(e.target.value)}
+            {...FIELDS.saveMember.className}
+            placeholder="Ou escreve outra classe/evolução…"
+          />
+        </div>
+        <Field label="Nível"><input type="number" {...FIELDS.saveMember.level} value={level} onChange={(e) => setLevel(e.target.value)} /></Field>
+        <Field label="Pacto"><input value={pact} onChange={(e) => setPact(e.target.value)} {...FIELDS.saveMember.pact} /></Field>
+        <Field label="Função no clã">
+          <select value={role} onChange={(e) => setRole(e.target.value)}>
+            {["Liderança", "Comandante de legião", "Membro", "Recruta"].map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </Field>
+        <Field label="Legião">
+          <select value={legionId} onChange={(e) => setLegionId(e.target.value)}>
+            <option value="">— sem legião —</option>
+            {ctx.data.legions.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Disponibilidade"><input value={availability} onChange={(e) => setAvailability(e.target.value)} {...FIELDS.saveMember.availability} placeholder="Ex.: qua e sáb, chega 19h30" /></Field>
+        <Field label="Estado">
+          <select value={active} onChange={(e) => setActive(Number(e.target.value))}>
+            <option value={1}>Ativo</option>
+            <option value={0}>Inativo / afastado</option>
+          </select>
+        </Field>
+        <Field label="Observações"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveMember.notes} /></Field>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar membro</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function Legioes({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const [editing, setEditing] = useState<Legion | "new" | null>(null);
+
+  const assign = (member: Member, legionId: number | null) => {
+    ctx.saveMember({
+      id: member.id, name: member.name, className: member.className, level: member.level,
+      pact: member.pact, role: member.role, legionId,
+      availability: member.availability, notes: member.notes, active: member.active,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">Legiões</h2>
+        <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Nova legião</Btn>
+      </div>
+
+      {editing !== null && (
+        <LegionForm
+          key={editing === "new" ? "new" : editing.id}
+          ctx={ctx}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveLegion(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteLegion(editing.id); setEditing(null); } : undefined}
+        />
+      )}
+
+      {data.legions.length === 0 && editing === null && (
+        <Empty text="Nenhuma legião montada. Cria as legiões de ataque/defesa e distribui os membros nelas." />
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {data.legions.map((legion) => {
+          const members = data.members.filter((m) => m.legionId === legion.id && m.active === 1);
+          return (
+            <section key={legion.id} className="panel-ice rounded-2xl border border-[var(--border)] p-4" style={{ borderTop: `4px solid ${legion.color}` }}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-display text-lg font-bold">{legion.name}</h3>
+                  <p className="text-sm text-[var(--dim)]">
+                    {legion.commander ? `Comandante: ${legion.commander} · ` : ""}
+                    {members.length} membro(s)
+                  </p>
+                  <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <span aria-hidden>🎯</span>
+                    <TerritoryTarget data={data} id={legion.targetTerritoryId} width={72} />
+                  </p>
+                  {legion.objective && <p className="mt-1 text-sm">{legion.objective}</p>}
+                  {legion.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--dim)]">{legion.notes}</p>}
+                </div>
+                <Btn variant="chip" ariaLabel={`Editar legião ${legion.name}`} onClick={() => setEditing(legion)}><Pencil size={14} /></Btn>
+              </div>
+              <ul className="mt-3 space-y-1.5">
+                {members.map((m) => (
+                  <li key={m.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="flex items-center gap-2">
+                      <ClassIcon className={m.className} size={28} />
+                      <span><strong>{m.name}</strong>{m.className ? <span className="text-[var(--dim)]"> · {m.className}</span> : null}</span>
+                    </span>
+                    <Btn variant="chip" ariaLabel={`Tirar ${m.name} da legião`} onClick={() => assign(m, null)}>Tirar</Btn>
+                  </li>
+                ))}
+                {members.length === 0 && <li className="text-sm text-[var(--dim)]">Sem membros ainda.</li>}
+              </ul>
+              <AddToLegion ctx={ctx} legion={legion} onAssign={assign} />
+            </section>
+          );
+        })}
+      </div>
+
+      {data.members.some((m) => m.active === 1 && !m.legionId) && (
+        <Panel title="Sem legião">
+          <p className="text-sm">
+            {data.members.filter((m) => m.active === 1 && !m.legionId).map((m) => m.name).join(", ")}
+          </p>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function AddToLegion({ ctx, legion, onAssign }: {
+  ctx: Ctx; legion: Legion; onAssign: (m: Member, legionId: number | null) => void;
+}) {
+  const [memberId, setMemberId] = useState("");
+  const candidates = ctx.data.members.filter((m) => m.active === 1 && m.legionId !== legion.id);
+  if (candidates.length === 0) return null;
+  return (
+    <form
+      className="mt-3 flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const m = candidates.find((c) => c.id === Number(memberId));
+        if (m) { onAssign(m, legion.id); setMemberId(""); }
+      }}
+    >
+      <select aria-label={`Adicionar membro à legião ${legion.name}`} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+        <option value="">Adicionar membro…</option>
+        {candidates.map((m) => (
+          <option key={m.id} value={m.id}>{m.name}{m.className ? ` (${m.className})` : ""}</option>
+        ))}
+      </select>
+      <Btn variant="primary" type="submit" disabled={!memberId}><Plus size={16} /></Btn>
+    </form>
+  );
+}
+
+function LegionForm({ ctx, initial, onSave, onCancel, onDelete }: {
+  ctx: Ctx;
+  initial: Legion | null;
+  onSave: (v: Parameters<typeof api.saveLegion>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [commander, setCommander] = useState(initial?.commander ?? "");
+  const [objective, setObjective] = useState(initial?.objective ?? "");
+  const [targetId, setTargetId] = useState(initial?.targetTerritoryId?.toString() ?? "");
+  const [color, setColor] = useState(initial?.color ?? "#3ecdf2");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("Dá um nome para a legião."); return; }
+    onSave({
+      ...(initial ? { id: initial.id } : {}),
+      name: name.trim(), commander, objective,
+      targetTerritoryId: targetId ? Number(targetId) : null,
+      color, notes,
+    });
+  };
+
+  return (
+    <Panel title={initial ? `Editar ${initial.name}` : "Nova legião"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome da legião *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveLegion.name} placeholder="Ex.: Legião de Ataque" /></Field>
+        <Field label="Comandante"><input value={commander} onChange={(e) => setCommander(e.target.value)} {...FIELDS.saveLegion.commander} /></Field>
+        <Field label="Objetivo"><input value={objective} onChange={(e) => setObjective(e.target.value)} {...FIELDS.saveLegion.objective} placeholder="Ex.: tomar e segurar a cidade-alvo" /></Field>
+        <Field label="Cidade-alvo">
+          <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+            <option value="">— nenhuma —</option>
+            {ctx.data.territories.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Cor da legião"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="!h-11 !p-1" /></Field>
+        <Field label="Observações"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveLegion.notes} /></Field>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar legião</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function Equipes({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const [editing, setEditing] = useState<Team | "new" | null>(null);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">Montar equipes</h2>
+        <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Nova equipe</Btn>
+      </div>
+      <p className="text-sm text-[var(--dim)]">
+        Monta cada equipe por vagas de classe: escolhe o ícone da classe, atribui um membro do clã ou deixa a vaga aberta.
+        Bardo e Odalisca são classes distintas, cada uma com seu ícone. O destino da equipe aparece na área Batalha da tela Hoje.
+      </p>
+
+      {editing !== null && (
+        <TeamForm
+          key={editing === "new" ? "new" : editing.id}
+          ctx={ctx}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveTeam(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteTeam(editing.id); setEditing(null); } : undefined}
+        />
+      )}
+
+      {data.teams.length === 0 && editing === null && (
+        <Empty text="Nenhuma equipe montada ainda. Cria a primeira equipe, define para onde ela vai e adiciona as vagas por classe (ex.: 1 Sacerdote, 1 Bardo, 1 Odalisca, 2 Caçadores)." />
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {data.teams.map((team) => (
+          <TeamCard key={team.id} ctx={ctx} team={team} onEdit={() => setEditing(team)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TeamCard({ ctx, team, onEdit }: { ctx: Ctx; team: Team; onEdit: () => void }) {
+  const { data } = ctx;
+  const slots = data.teamSlots.filter((s) => s.teamId === team.id);
+  const filled = slots.filter((s) => s.memberId).length;
+  const [copied, setCopied] = useState(false);
+
+  // Resumo da composição: quantas vagas de cada classe.
+  const composition = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of slots) {
+      const member = data.members.find((m) => m.id === s.memberId);
+      const label = s.className || member?.className || "Qualquer";
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return [...counts.entries()];
+  }, [slots, data.members]);
+
+  const copy = async () => {
+    const lines = [`👥 Equipe ${team.name}`];
+    if (team.targetTerritoryId) lines.push(`🎯 Destino: ${territoryName(data, team.targetTerritoryId)}`);
+    if (team.objective) lines.push(`Objetivo: ${team.objective}`);
+    for (const s of slots) {
+      const member = data.members.find((m) => m.id === s.memberId);
+      const classLabel = s.className || member?.className || "Qualquer classe";
+      lines.push(`• ${classLabel}: ${member ? member.name : "vaga aberta"}${s.functionName ? ` (${s.functionName})` : ""}`);
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+      ctx.notify(`Equipe ${team.name} copiada. Cola no WhatsApp/Discord do clã.`);
+    } catch {
+      ctx.notify("Não deu para copiar automaticamente.");
+    }
+  };
+
+  return (
+    <section className="panel-ice rounded-2xl border border-[var(--border)] p-4" style={{ borderTop: `4px solid ${team.color}` }}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-bold">{team.name}</h3>
+          <p className="text-sm text-[var(--dim)]">
+            {slots.length === 0 ? "Sem vagas ainda" : `${filled}/${slots.length} vagas preenchidas`}
+          </p>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <span aria-hidden>🎯</span>
+            <TerritoryTarget data={data} id={team.targetTerritoryId} width={72} />
+          </p>
+          {team.objective && <p className="mt-1 text-sm">{team.objective}</p>}
+          {team.notes && <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--dim)]">{team.notes}</p>}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Btn variant="chip" ariaLabel={`Copiar equipe ${team.name}`} onClick={copy}>
+            <ClipboardCopy size={14} /> {copied ? "Copiada!" : "Copiar"}
+          </Btn>
+          <Btn variant="chip" ariaLabel={`Editar equipe ${team.name}`} onClick={onEdit}><Pencil size={14} /></Btn>
+        </div>
+      </div>
+
+      {composition.length > 0 && (
+        <ul aria-label={`Composição da equipe ${team.name}`} className="mt-3 flex flex-wrap gap-2">
+          {composition.map(([label, count]) => (
+            <li key={label} className="flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface2)] py-0.5 pl-1 pr-2.5 text-xs font-medium">
+              <ClassIcon className={label === "Qualquer" ? "" : label} size={22} />
+              {count}× {label}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ul className="mt-3 divide-y divide-[var(--border)]">
+        {slots.map((slot) => (
+          <TeamSlotRow key={slot.id} ctx={ctx} team={team} slot={slot} />
+        ))}
+        {slots.length === 0 && (
+          <li className="py-2 text-sm text-[var(--dim)]">Adiciona a primeira vaga escolhendo a classe abaixo.</li>
+        )}
+      </ul>
+
+      <AddTeamSlot ctx={ctx} team={team} />
+    </section>
+  );
+}
+
+function TeamSlotRow({ ctx, team, slot }: { ctx: Ctx; team: Team; slot: TeamSlot }) {
+  const { data } = ctx;
+  const member = data.members.find((m) => m.id === slot.memberId) ?? null;
+  const classLabel = slot.className || member?.className || "Qualquer classe";
+  const inTeam = new Set(
+    data.teamSlots.filter((s) => s.teamId === team.id && s.id !== slot.id).map((s) => s.memberId),
+  );
+  const candidates = data.members.filter((m) => m.active === 1 && !inTeam.has(m.id));
+
+  return (
+    <li className="flex flex-wrap items-center gap-2.5 py-2.5 text-sm">
+      <ClassIcon className={slot.className || member?.className || ""} size={38} />
+      <span className="min-w-36 flex-1">
+        <strong className="block">
+          {member ? member.name : <span className="text-[var(--dim)]">Vaga aberta</span>}
+        </strong>
+        <span className="block text-xs text-[var(--dim)]">
+          {classLabel}
+          {member?.level ? ` · Nv. ${member.level}` : ""}
+          {slot.functionName ? ` · ${slot.functionName}` : ""}
+          {member && slot.className && member.className && normalizeClass(member.className) !== normalizeClass(slot.className)
+            ? ` · classe do membro: ${member.className}`
+            : ""}
+        </span>
+      </span>
+      <select
+        aria-label={`Membro da vaga de ${classLabel} da equipe ${team.name}`}
+        className="!w-auto min-w-36"
+        value={slot.memberId?.toString() ?? ""}
+        onChange={(e) => {
+          const memberId = e.target.value ? Number(e.target.value) : null;
+          const chosen = data.members.find((m) => m.id === memberId);
+          ctx.saveTeamSlot({
+            id: slot.id,
+            teamId: team.id,
+            memberId,
+            className: slot.className || chosen?.className || "",
+            functionName: slot.functionName,
+          });
+        }}
+      >
+        <option value="">— vaga aberta —</option>
+        {candidates.map((m) => (
+          <option key={m.id} value={m.id}>{m.name}{m.className ? ` (${m.className})` : ""}</option>
+        ))}
+      </select>
+      <Btn
+        variant="chip"
+        ariaLabel={`Remover vaga de ${classLabel} da equipe ${team.name}`}
+        onClick={() => ctx.deleteTeamSlot(slot.id)}
+      >
+        <Trash2 size={14} />
+      </Btn>
+    </li>
+  );
+}
+
+function AddTeamSlot({ ctx, team }: { ctx: Ctx; team: Team }) {
+  const { data } = ctx;
+  const [className, setClassName] = useState("");
+  const [memberId, setMemberId] = useState("");
+  const [functionName, setFunctionName] = useState("");
+  const inTeam = new Set(data.teamSlots.filter((s) => s.teamId === team.id).map((s) => s.memberId));
+  const candidates = data.members.filter((m) => m.active === 1 && !inTeam.has(m.id));
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const member = candidates.find((m) => m.id === Number(memberId));
+    ctx.saveTeamSlot({
+      teamId: team.id,
+      memberId: member ? member.id : null,
+      className: className || member?.className || "",
+      functionName: functionName.trim(),
+    });
+    setMemberId("");
+    setFunctionName("");
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
+      <span className="block text-[13px] font-medium text-[var(--dim)]">
+        Nova vaga — escolhe a classe pelo ícone
+      </span>
+      <ClassPicker
+        value={className}
+        onChange={setClassName}
+        allowAny
+        ariaLabel={`Classe da nova vaga da equipe ${team.name}`}
+      />
+      <div className="flex flex-wrap gap-2">
+        <select
+          aria-label={`Membro para a nova vaga da equipe ${team.name} (opcional)`}
+          className="!w-auto min-w-44 flex-1"
+          value={memberId}
+          onChange={(e) => setMemberId(e.target.value)}
+        >
+          <option value="">— deixar vaga aberta —</option>
+          {candidates.map((m) => (
+            <option key={m.id} value={m.id}>{m.name}{m.className ? ` (${m.className})` : ""}</option>
+          ))}
+        </select>
+        <input
+          aria-label="Função da vaga (opcional)"
+          placeholder="Função (ex.: suporte)"
+          className="!w-auto min-w-36 flex-1"
+          value={functionName}
+          onChange={(e) => setFunctionName(e.target.value)}
+          {...FIELDS.saveTeamSlot.functionName}
+        />
+        <Btn variant="primary" type="submit"><Plus size={16} /> Adicionar vaga</Btn>
+      </div>
+      {candidates.length === 0 && (
+        <p className="text-[13px] text-[var(--dim)]">
+          Sem membros ativos fora da equipe para atribuir — cadastra na aba Clã ou deixa as vagas abertas.
+        </p>
+      )}
+    </form>
+  );
+}
+
+function TeamForm({ ctx, initial, onSave, onCancel, onDelete }: {
+  ctx: Ctx;
+  initial: Team | null;
+  onSave: (v: Parameters<typeof api.saveTeam>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [objective, setObjective] = useState(initial?.objective ?? "");
+  const [targetId, setTargetId] = useState(initial?.targetTerritoryId?.toString() ?? "");
+  const [color, setColor] = useState(initial?.color ?? "#3ecdf2");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("Dá um nome para a equipe."); return; }
+    onSave({
+      ...(initial ? { id: initial.id } : {}),
+      name: name.trim(), objective,
+      targetTerritoryId: targetId ? Number(targetId) : null,
+      color, notes,
+    });
+  };
+
+  return (
+    <Panel title={initial ? `Editar ${initial.name}` : "Nova equipe"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome da equipe *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveTeam.name} placeholder="Ex.: Equipe Alpha" /></Field>
+        <Field label="Objetivo"><input value={objective} onChange={(e) => setObjective(e.target.value)} {...FIELDS.saveTeam.objective} placeholder="Ex.: segurar o portão e dar suporte" /></Field>
+        <Field label="Cidade de destino (para onde ir)">
+          <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+            <option value="">— nenhuma —</option>
+            {ctx.data.territories.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Cor da equipe"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="!h-11 !p-1" /></Field>
+        <Field label="Observações"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveTeam.notes} /></Field>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar equipe</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+const SUPPLY_STATUS: Record<Supply["status"], string> = { ok: "✅ OK", baixo: "⚠️ Baixo", faltando: "🚨 Faltando" };
+
+function Suprimentos({ ctx }: { ctx: Ctx }) {
+  const [editing, setEditing] = useState<Supply | "new" | null>(null);
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">Suprimentos de guerra</h2>
+        <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Novo item</Btn>
+      </div>
+      {editing !== null && (
+        <SupplyForm
+          key={editing === "new" ? "new" : editing.id}
+          ctx={ctx}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveSupply(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteSupply(editing.id); setEditing(null); } : undefined}
+        />
+      )}
+      {ctx.data.supplies.length === 0 && editing === null ? (
+        <Empty text="Nenhum suprimento controlado. Cadastra poções, consumíveis e itens de guerra com quantidade e responsável." />
+      ) : (
+        <Panel>
+          <ul className="divide-y divide-[var(--border)]">
+            {ctx.data.supplies.map((s) => {
+              const pct = s.needed > 0 ? Math.min(100, Math.round((s.quantity / s.needed) * 100)) : null;
+              return (
+                <li key={s.id} className="py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      <strong>{s.name}</strong>
+                      <span className="text-[var(--dim)]"> · {s.quantity}{s.needed ? ` de ${s.needed}` : ""}{s.responsible ? ` · resp.: ${s.responsible}` : ""}</span>
+                      <span className="block text-[13px] text-[var(--dim)]">
+                        {supplyDestinationLabel(ctx.data, s)
+                          ? `📍 Levar para: ${supplyDestinationLabel(ctx.data, s)}`
+                          : "📍 Sem destino definido — edita para dizer para onde levar"}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span>{SUPPLY_STATUS[s.status]}</span>
+                      <Btn variant="chip" ariaLabel={`Editar ${s.name}`} onClick={() => setEditing(s)}><Pencil size={14} /> Editar</Btn>
+                    </span>
+                  </div>
+                  {pct !== null && (
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--surface2)]" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`Estoque de ${s.name}: ${pct}%`}>
+                      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: pct >= 80 ? "var(--ok)" : pct >= 40 ? "var(--accent)" : "var(--danger)" }} />
+                    </div>
+                  )}
+                  {s.notes && <p className="mt-1 text-[13px] text-[var(--dim)]">{s.notes}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+function SupplyForm({ ctx, initial, onSave, onCancel, onDelete }: {
+  ctx: Ctx;
+  initial: Supply | null;
+  onSave: (v: Parameters<typeof api.saveSupply>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [quantity, setQuantity] = useState(initial?.quantity.toString() ?? "0");
+  const [needed, setNeeded] = useState(initial?.needed.toString() ?? "0");
+  const [responsible, setResponsible] = useState(initial?.responsible ?? "");
+  const [status, setStatus] = useState<Supply["status"]>(initial?.status ?? "ok");
+  const [destinationTerritoryId, setDestinationTerritoryId] = useState(initial?.destinationTerritoryId?.toString() ?? "");
+  const [destination, setDestination] = useState(initial?.destination ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("Qual o item?"); return; }
+    onSave({
+      ...(initial ? { id: initial.id } : {}),
+      name: name.trim(),
+      quantity: Math.max(0, Number(quantity) || 0),
+      needed: Math.max(0, Number(needed) || 0),
+      responsible, status,
+      destinationTerritoryId: destinationTerritoryId ? Number(destinationTerritoryId) : null,
+      destination: destination.trim(),
+      notes,
+    });
+  };
+
+  return (
+    <Panel title={initial ? `Editar ${initial.name}` : "Novo suprimento"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Item *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveSupply.name} /></Field>
+        <Field label="Responsável"><input value={responsible} onChange={(e) => setResponsible(e.target.value)} {...FIELDS.saveSupply.responsible} /></Field>
+        <Field label="Quantidade atual"><input type="number" {...FIELDS.saveSupply.quantity} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></Field>
+        <Field label="Quantidade necessária"><input type="number" {...FIELDS.saveSupply.needed} value={needed} onChange={(e) => setNeeded(e.target.value)} /></Field>
+        <Field label="Estado">
+          <select value={status} onChange={(e) => setStatus(e.target.value as Supply["status"])}>
+            {Object.entries(SUPPLY_STATUS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Levar para (cidade do mapa)">
+          <select value={destinationTerritoryId} onChange={(e) => setDestinationTerritoryId(e.target.value)}>
+            <option value="">— sem cidade definida —</option>
+            {ctx.data.territories.map((t) => <option key={t.id} value={t.id}>{t.name}{t.region ? ` (${t.region})` : ""}</option>)}
+          </select>
+        </Field>
+        <Field label="Destino (complemento)">
+          <input value={destination} onChange={(e) => setDestination(e.target.value)} {...FIELDS.saveSupply.destination} placeholder="Ex.: portão sul, NPC de suprimentos, base da legião…" />
+        </Field>
+        <Field label="Observações"><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveSupply.notes} /></Field>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+// Facções dos 6 reinos: bandeira, nome na fonte do jogo, território,
+// ícones de Habilidade Divina, deus, título, cor e texto — tudo dos
+// prints da tela de escolha de reino, gravado no banco (factions) e
+// editável pela liderança. As cidades de cada reino vêm dos
+// territórios cadastrados com aquela região.
+function Faccoes({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const [editing, setEditing] = useState<Faction | null>(null);
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="font-display text-xl font-bold">Facções dos reinos</h2>
+        <p className="text-sm text-[var(--dim)]">
+          Bandeira, cor, deus e texto de cada reino da Guerra do Território, com as cidades cadastradas em cada um.
+        </p>
+      </div>
+      {editing && (
+        <FactionForm
+          key={editing.id}
+          initial={editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveFaction(v); setEditing(null); }}
+        />
+      )}
+      {data.factions.length === 0 ? (
+        <Empty
+          text="Nenhuma facção carregada ainda. Carrega as dos 6 reinos (Muspelheim, Niflheim, Helheim, Asgard, Vanaheim e Alfheim) com bandeira, cor e texto de cada uma."
+          action={<Btn variant="primary" onClick={ctx.seed}><Flag size={16} /> Carregar facções dos reinos</Btn>}
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {data.factions.map((f) => {
+            const img = factionImages(f.slug);
+            const cities = data.territories.filter((t) => normalizeClass(t.region) === normalizeClass(f.name));
+            const ours = cities.filter((t) => t.status === "nossa").length;
+            const enemies = cities.filter((t) => t.status === "inimiga").length;
+            const targets = cities.filter((t) => t.priority >= 2).length;
+            return (
+              <section
+                key={f.id}
+                className="panel-ice overflow-hidden rounded-2xl border"
+                style={{ borderColor: f.color }}
+                aria-label={`Facção ${f.name}`}
+              >
+                <div className="relative h-48 overflow-hidden bg-black">
+                  {img && (
+                    <img
+                      src={img.territorio}
+                      alt={`Território de ${f.name} iluminado na cor do reino, com a bandeira da facção`}
+                      draggable={false}
+                      loading="lazy"
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                  )}
+                  <div aria-hidden className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/85 to-transparent" />
+                  {img && (
+                    <img
+                      src={img.bandeira}
+                      alt={`Bandeira de ${f.name}`}
+                      draggable={false}
+                      loading="lazy"
+                      className="absolute right-3 top-3 h-28 w-auto rounded-lg object-cover shadow-lg"
+                      style={{ border: `2px solid ${f.color}` }}
+                    />
+                  )}
+                  <div className="absolute bottom-2 left-3 right-24">
+                    {img ? (
+                      <img
+                        src={img.nome}
+                        alt={f.name}
+                        draggable={false}
+                        className="h-11 w-auto max-w-full drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+                      />
+                    ) : (
+                      <p className="font-display text-3xl font-bold" style={{ color: f.color }}>{f.name}</p>
+                    )}
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] font-semibold text-white">
+                      {f.god && <span className="rounded-full bg-black/60 px-2.5 py-0.5">{f.god}</span>}
+                      {f.epithet && (
+                        <span className="rounded-full px-2.5 py-0.5 text-white" style={{ background: f.color }}>{f.epithet}</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-3 p-4">
+                  {f.description && <p className="whitespace-pre-line text-sm leading-relaxed">{f.description}</p>}
+                  {f.notes && (
+                    <p className="whitespace-pre-wrap rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-sm">
+                      {f.notes}
+                    </p>
+                  )}
+                  {img && (
+                    <div className="flex items-center gap-3">
+                      <div className="flex gap-2">
+                        {img.habilidades.map((src, i) => (
+                          <img
+                            key={src}
+                            src={src}
+                            alt={`Ícone ${i + 1} da Habilidade Divina de ${f.name}`}
+                            width={52}
+                            height={52}
+                            draggable={false}
+                            loading="lazy"
+                            className="h-[52px] w-[52px] rounded-xl object-cover"
+                            style={{ border: `1.5px solid ${f.color}` }}
+                          />
+                        ))}
+                      </div>
+                      <p className="text-[13px] font-medium" style={{ color: f.color }}>Habilidade Divina</p>
+                    </div>
+                  )}
+                  <p className="text-sm text-[var(--dim)]">
+                    <strong className="text-[var(--text)]">{cities.length} cidades</strong> no cadastro
+                    {ours > 0 && <> · <span style={{ color: STATUS_COLOR.nossa }}>{ours} nossas</span></>}
+                    {enemies > 0 && <> · <span style={{ color: STATUS_COLOR.inimiga }}>{enemies} inimigas</span></>}
+                    {targets > 0 && <> · 🎯 {targets} alvos prioritários</>}
+                  </p>
+                  {cities.length > 0 && (
+                    <p className="text-[13px] leading-relaxed text-[var(--dim)]">
+                      {cities.map((t) => t.name).join(" · ")}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Btn variant="primary" onClick={() => ctx.openRegion(f.name)}>
+                      <MapIcon size={16} /> Ver {f.name} no mapa
+                    </Btn>
+                    <Btn variant="chip" ariaLabel={`Editar facção ${f.name}`} onClick={() => setEditing(f)}>
+                      <Pencil size={14} /> Editar
+                    </Btn>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FactionForm({ initial, onSave, onCancel }: {
+  initial: Faction;
+  onSave: (v: Parameters<typeof api.saveFaction>[0]) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [god, setGod] = useState(initial.god);
+  const [epithet, setEpithet] = useState(initial.epithet);
+  const [color, setColor] = useState(initial.color);
+  const [description, setDescription] = useState(initial.description);
+  const [notes, setNotes] = useState(initial.notes);
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("A facção precisa de um nome."); return; }
+    onSave({ id: initial.id, name: name.trim(), god, epithet, color, description, notes });
+  };
+
+  return (
+    <Panel title={`Editar ${initial.name}`}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome do reino *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveFaction.name} /></Field>
+        <Field label="Deus"><input value={god} onChange={(e) => setGod(e.target.value)} {...FIELDS.saveFaction.god} /></Field>
+        <Field label="Título"><input value={epithet} onChange={(e) => setEpithet(e.target.value)} {...FIELDS.saveFaction.epithet} /></Field>
+        <Field label="Cor oficial">
+          <span className="flex items-center gap-2">
+            <input
+              aria-label="Cor oficial da facção"
+              {...FIELDS.saveFaction.color}
+              type="color"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+              className="h-10 w-16 shrink-0 cursor-pointer p-1"
+            />
+            <span className="text-sm text-[var(--dim)]">{color}</span>
+            <FactionBanner faction={{ ...initial, color }} height={36} />
+          </span>
+        </Field>
+        <div className="sm:col-span-2">
+          <Field label="Texto da facção">
+            <textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} {...FIELDS.saveFaction.description} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label="Observações da liderança (alianças, quem manda no reino…)">
+            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveFaction.notes} />
+          </Field>
+        </div>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar facção</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+const RELATION_LABEL: Record<Diplomacy["relation"], string> = {
+  aliada: "🤝 Aliada", neutra: "⚖️ Neutra", hostil: "⚔️ Hostil", nap: "🕊️ Pacto de não agressão",
+};
+
+function Diplomacia({ ctx }: { ctx: Ctx }) {
+  const [editing, setEditing] = useState<Diplomacy | "new" | null>(null);
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl font-bold">Diplomacia</h2>
+        <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Nova relação</Btn>
+      </div>
+      {editing !== null && (
+        <DiplomacyForm
+          key={editing === "new" ? "new" : editing.id}
+          initial={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={(v) => { ctx.saveDiplomacy(v); setEditing(null); }}
+          onDelete={editing !== "new" ? () => { ctx.deleteDiplomacy(editing.id); setEditing(null); } : undefined}
+        />
+      )}
+      {ctx.data.diplomacy.length === 0 && editing === null ? (
+        <Empty text="Nenhuma relação registrada. Anota guilds aliadas, hostis e pactos para ninguém atacar quem não deve." />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {ctx.data.diplomacy.map((d) => {
+            const faction = factionByName(ctx.data, d.name);
+            return (
+            <section
+              key={d.id}
+              className="panel-ice rounded-2xl border p-4"
+              style={{ borderColor: faction?.color ?? "var(--border)" }}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-3">
+                  {faction && <FactionBanner faction={faction} height={52} />}
+                  <div>
+                  <h3 className={faction ? "font-display text-2xl font-bold" : "font-display text-lg font-bold"} style={{ color: faction?.color }}>
+                    {d.name}
+                  </h3>
+                  {faction && (
+                    <p className="text-[13px] text-[var(--dim)]">
+                      Facção{faction.god ? ` de ${faction.god}` : ""}{faction.epithet ? ` · ${faction.epithet}` : ""}
+                    </p>
+                  )}
+                  <p className="text-sm">{RELATION_LABEL[d.relation]}</p>
+                  {d.contact && <p className="text-sm text-[var(--dim)]">Contato: {d.contact}</p>}
+                  {d.notes && <p className="mt-1 whitespace-pre-wrap text-sm">{d.notes}</p>}
+                  </div>
+                </div>
+                <Btn variant="chip" ariaLabel={`Editar relação com ${d.name}`} onClick={() => setEditing(d)}><Pencil size={14} /></Btn>
+              </div>
+            </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DiplomacyForm({ initial, onSave, onCancel, onDelete }: {
+  initial: Diplomacy | null;
+  onSave: (v: Parameters<typeof api.saveDiplomacy>[0]) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [relation, setRelation] = useState<Diplomacy["relation"]>(initial?.relation ?? "neutra");
+  const [contact, setContact] = useState(initial?.contact ?? "");
+  const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [error, setError] = useState("");
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { setError("Qual guild ou reino?"); return; }
+    onSave({ ...(initial ? { id: initial.id } : {}), name: name.trim(), relation, contact, notes });
+  };
+
+  return (
+    <Panel title={initial ? `Editar ${initial.name}` : "Nova relação"}>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="Guild / reino *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveDiplomacy.name} /></Field>
+        <Field label="Relação">
+          <select value={relation} onChange={(e) => setRelation(e.target.value as Diplomacy["relation"])}>
+            {Object.entries(RELATION_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Contato (líder, Discord…)"><input value={contact} onChange={(e) => setContact(e.target.value)} {...FIELDS.saveDiplomacy.contact} /></Field>
+        <Field label="Acordos e observações"><textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveDiplomacy.notes} /></Field>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Excluir</Btn>}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function Historico({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  const past = data.battles
+    .filter((b) => b.status === "concluida" || b.status === "cancelada")
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+  const concluded = past.filter((b) => b.status === "concluida");
+
+  return (
+    <div className="space-y-4">
+      <h2 className="font-display text-xl font-bold">Histórico de guerras</h2>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Panel title="Batalhas concluídas"><p className="font-display text-3xl font-black">{concluded.length}</p></Panel>
+        <Panel title="Cidades nossas hoje"><p className="font-display text-3xl font-black">{data.territories.filter((t) => t.status === "nossa").length}</p></Panel>
+        <Panel title="Membros ativos"><p className="font-display text-3xl font-black">{data.members.filter((m) => m.active === 1).length}</p></Panel>
+      </div>
+      {past.length === 0 ? (
+        <Empty text="Nenhuma guerra registrada ainda. Ao terminar uma batalha, marca como concluída e anota resultado e lições — ela aparece aqui." />
+      ) : (
+        <ul className="space-y-3">
+          {past.map((b) => {
+            const c = presenceCounts(data, b.id);
+            return (
+              <li key={b.id} className="panel-ice rounded-2xl border border-[var(--border)] p-4">
+                <p className="font-display text-lg font-bold">{b.title}</p>
+                <p className="text-sm text-[var(--dim)]">
+                  {fmtDateTime(b.startsAt)} · {BATTLE_STATUS[b.status]}
+                  {b.targetId ? ` · 🎯 ${territoryName(data, b.targetId)}` : ""} · ✅ {c.confirmado} presentes
+                </p>
+                {b.result && <p className="mt-2 whitespace-pre-wrap text-sm"><strong>Resultado:</strong> {b.result}</p>}
+                {b.lessons && <p className="mt-1 whitespace-pre-wrap text-sm"><strong>Lições:</strong> {b.lessons}</p>}
+                {!b.result && !b.lessons && b.status === "concluida" && (
+                  <p className="mt-2 text-sm text-[var(--dim)]">Sem resultado anotado — edita a batalha na aba Batalhas para registrar.</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Guia({ ctx }: { ctx: Ctx }) {
+  const s = ctx.data.settings;
+  const [guildName, setGuildName] = useState(s.guildName);
+  const [kingdom, setKingdom] = useState(s.kingdom);
+  const [days, setDays] = useState<number[]>(s.battleDays.split(",").map((x) => Number(x.trim())).filter((n) => n >= 0 && n <= 6));
+  const [start, setStart] = useState(s.battleStart);
+  const [end, setEnd] = useState(s.battleEnd);
+  const [meetingPoint, setMeetingPoint] = useState(s.meetingPoint);
+  const [guideText, setGuideText] = useState(s.guideText);
+  const [error, setError] = useState("");
+
+  const toggleDay = (d: number) => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort());
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!guildName.trim()) { setError("A guild precisa de um nome."); return; }
+    ctx.saveSettings({
+      guildName: guildName.trim(), kingdom,
+      battleDays: days.join(","), battleStart: start, battleEnd: end,
+      meetingPoint, guideText,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <Panel title="Guia rápido da liderança">
+        <p className="whitespace-pre-wrap text-sm leading-relaxed">{s.guideText || "Guia vazio — escreve o seu nos ajustes abaixo."}</p>
+      </Panel>
+
+      <Panel title="Ajustes da guild">
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+          <Field label="Nome da guild *">
+            <input value={guildName} onChange={(e) => setGuildName(e.target.value)} {...FIELDS.saveSettings.guildName} />
+          </Field>
+          <Field label="Reino (facção da guild)">
+            <input value={kingdom} onChange={(e) => setKingdom(e.target.value)} {...FIELDS.saveSettings.kingdom} placeholder="Ex.: Helheim" list="faccoes-reinos" />
+            <datalist id="faccoes-reinos">
+              {ctx.data.factions.map((f) => <option key={f.id} value={f.name} />)}
+            </datalist>
+          </Field>
+          <div className="sm:col-span-2">
+            <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Dias de batalha na semana</span>
+            <div className="flex flex-wrap gap-1.5">
+              {DAY_NAMES.map((name, d) => (
+                <Btn key={name} variant={days.includes(d) ? "chipOn" : "chip"} onClick={() => toggleDay(d)}>
+                  {name}
+                </Btn>
+              ))}
+            </div>
+            <p className="mt-1 text-[13px] text-[var(--dim)]">Confere os dias/horários atuais do jogo e ajusta aqui — a contagem regressiva usa isso.</p>
+          </div>
+          <Field label="Horário de início"><input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
+          <Field label="Horário de término"><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
+          <Field label="Ponto de encontro padrão">
+            <input value={meetingPoint} onChange={(e) => setMeetingPoint(e.target.value)} {...FIELDS.saveSettings.meetingPoint} placeholder="Ex.: Prontera, perto do NPC…" />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Texto do guia rápido">
+              <textarea rows={10} value={guideText} onChange={(e) => setGuideText(e.target.value)} {...FIELDS.saveSettings.guideText} />
+            </Field>
+          </div>
+          {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+          <div className="sm:col-span-2">
+            <Btn variant="primary" type="submit"><SettingsIcon size={16} /> Salvar ajustes</Btn>
+          </div>
+        </form>
+      </Panel>
+
+      <Panel title="Como a liderança usa">
+        <ul className="list-disc space-y-1.5 pl-5 text-sm">
+          <li><strong>Hoje:</strong> resumo do dia em três áreas — Batalha (para onde ir), Suprimentos (para onde levar) e Clã (quem está ativo ou não).</li>
+          <li><strong>Mapa:</strong> marca dono, estado e prioridade de cada cidade depois de cada guerra.</li>
+          <li><strong>Facções:</strong> bandeira, cor, deus e texto de cada reino, com as cidades de cada um e atalho para o mapa.</li>
+          <li><strong>Batalhas:</strong> cria o plano, acompanha presença e copia a ordem do dia para o grupo.</li>
+          <li><strong>Clã e Legiões:</strong> mantém membros, classes e comandantes atualizados.</li>
+          <li><strong>Equipes:</strong> monta as parties por vagas de classe, com o ícone de cada classe — Bardo e Odalisca são classes distintas.</li>
+          <li><strong>Suprimentos e Diplomacia:</strong> evita faltar item e atacar aliado; cada suprimento tem destino (cidade + complemento).</li>
+          <li><strong>Cargo Guerra:</strong> o público normal vê só o Hoje. Para outra liderança editar, ela se cadastra no Login do General deste site e você dá a tag Guerra lá — todo mundo vê as mudanças ao recarregar.</li>
+        </ul>
+      </Panel>
+    </div>
+  );
+}
+
+// Gestão do cargo Guerra (só quem tem a tag vê esta aba): cadastros
+// aguardando aprovação e quem já tem a tag. A trava é no banco
+// (RLS + trigger anti-autopromoção no Supabase).
+function CargoGuerra({ ctx }: { ctx: Ctx }) {
+  const { data } = ctx;
+  return (
+    <Panel title="Generais cadastrados — cargo Guerra">
+      <p className="text-sm text-[var(--dim)]">
+        O público normal vê só a tela <strong className="text-[var(--text)]">Hoje</strong>. Mapa, Facções, Batalhas, Clã,
+        Legiões, Equipes, Suprimentos, Diplomacia, Histórico e Guia e ajustes só aparecem e só podem ser editados
+        por quem fez login e tem o cargo <strong className="text-[var(--text)]">Guerra</strong>. O dono já tem o cargo;
+        a tag só pode ser dada pelo dono ou por quem já tem Guerra.
+      </p>
+      <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-[var(--dim)]">
+        <li>A pessoa abre este site, entra no <strong className="text-[var(--text)]">Login do General</strong> e se cadastra com e-mail e senha.</li>
+        <li>O cadastro dela aparece na lista de aguardando aprovação aqui embaixo.</li>
+        <li>Você aprova aqui e ela passa a ver e editar todas as áreas.</li>
+      </ol>
+
+      {data.guerraRequests.length > 0 && (
+        <div className="mt-4">
+          <h3 className="font-display mb-1.5 font-bold">Cadastros aguardando aprovação</h3>
+          <ul className="divide-y divide-[var(--border)]">
+            {data.guerraRequests.map((r) => (
+              <li key={r.museId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span className="inline-flex items-center gap-2">
+                  <Shield size={15} className="text-[var(--accent)]" />
+                  <strong>{r.name || "Sem nome"}</strong>
+                  {r.createdAt && <span className="text-[var(--dim)]">· cadastrado em {fmtDateTime(r.createdAt)}</span>}
+                </span>
+                <span className="flex gap-2">
+                  <Btn variant="primary" onClick={() => ctx.grantGuerra({ museId: r.museId, name: r.name })}>
+                    <Check size={15} /> Dar cargo Guerra
+                  </Btn>
+                  <Btn onClick={() => ctx.revokeGuerra(r.museId)}>Recusar</Btn>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mt-4">
+        <h3 className="font-display mb-1.5 font-bold">Quem tem o cargo Guerra</h3>
+        <ul className="divide-y divide-[var(--border)]">
+          <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <span className="inline-flex items-center gap-2">
+              <Shield size={15} className="text-[var(--accent)]" />
+              <strong>Dono da central (admin)</strong>
+              <span className="text-[var(--dim)]">· cargo definido no Supabase</span>
+            </span>
+          </li>
+          {data.guerraMembers.map((m) => (
+            <li key={m.museId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <span className="inline-flex items-center gap-2">
+                <Shield size={15} className="text-[var(--accent)]" />
+                <strong>{m.name || "Sem nome"}</strong>
+                {m.grantedBy && <span className="text-[var(--dim)]">· dado por {m.grantedBy}</span>}
+              </span>
+              <Btn onClick={() => ctx.revokeGuerra(m.museId)}>
+                <Trash2 size={15} /> Tirar cargo
+              </Btn>
+            </li>
+          ))}
+        </ul>
+        {data.guerraMembers.length === 0 && (
+          <p className="mt-1 text-sm text-[var(--dim)]">Ninguém mais com a tag ainda — só o dono.</p>
+        )}
+      </div>
+
+    </Panel>
+  );
+}

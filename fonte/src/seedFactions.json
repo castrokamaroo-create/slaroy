@@ -1,0 +1,56 @@
+[
+ {
+  "slug": "muspelheim",
+  "name": "Muspelheim",
+  "god": "Surtr",
+  "epithet": "Valente",
+  "color": "#d64541",
+  "sort": 1,
+  "description": "Todos os que trilharem o caminho de Surtr serão contados entre os Escolhidos de Muspelheim.\nOs conquistadores são incomparáveis em romper formações, queimar cidades e tomar terras com suas lâminas e ira.\nAqui, o destemor é o próprio tom da fé; apenas os…"
+ },
+ {
+  "slug": "niflheim",
+  "name": "Niflheim",
+  "god": "Skadi",
+  "epithet": "Guardião",
+  "color": "#35a8dd",
+  "sort": 2,
+  "description": "Todos os que trilharem o caminho de Skadi serão contados entre os Escolhidos de Niflheim.\nOs vigilantes se especializam em manter a linha, escondidos dentro da névoa fria, dissolvendo cada ataque com barreiras e escudos de gelo.\nAqui, o poder não é uma ferramenta para impor o…"
+ },
+ {
+  "slug": "helheim",
+  "name": "Helheim",
+  "god": "Loki",
+  "epithet": "Caos",
+  "color": "#9b59d0",
+  "sort": 3,
+  "description": "Todos os que trilharem o caminho de Loki serão contados entre os Escolhidos de Helheim.\nOs caçadores são melhores em atrito e supressão, ficando mais fortes através das batalhas e corroendo as fileiras inimigas com decadência e veneno.\nAqui, ambição não é uma palavra vil que gera conflitos;…"
+ },
+ {
+  "slug": "asgard",
+  "name": "Asgard",
+  "god": "Thor",
+  "epithet": "Ordem/Justiça",
+  "color": "#d9a441",
+  "sort": 4,
+  "description": "Todos os que trilham o caminho de Thor serão contados entre os Escolhidos de Asgard.\nOs guerreiros são construídos para confrontos diretos, não temendo batalhas, ficando mais corajosos e finalizando os inimigos com trovões.\nNeste reino, a Ordem permanece como o limite…"
+ },
+ {
+  "slug": "vanaheim",
+  "name": "Vanaheim",
+  "god": "Freyja",
+  "epithet": "Natureza/Fraternidade",
+  "color": "#e07b39",
+  "sort": 5,
+  "description": "Todos os que trilharem o caminho de Freyja serão contados entre os Escolhidos de Vanaheim.\nOs corredores rápidos se destacam mais em reforços rápidos e salvando camaradas em situações terríveis.\nNeste reino, o vento empresta asas, a maré engole os inimigos e a chuva cura todas as feridas."
+ },
+ {
+  "slug": "alfheim",
+  "name": "Alfheim",
+  "god": "Fafnir",
+  "epithet": "Sabedoria/Patrimônio",
+  "color": "#57ab5a",
+  "sort": 6,
+  "description": "Todos os que trilharem o caminho de Fafnir serão contados entre os Escolhidos de Alfheim.\nOs elfos se destacam ainda mais em acumulação e coordenação, sustentando a batalha através da abundância e reunindo as forças em uma só no momento decisivo."
+ }
+]

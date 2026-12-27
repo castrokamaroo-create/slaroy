@@ -1,99 +1,94 @@
-# Central de Guerras SLA — GitHub Pages + Supabase
+# Central de Guerras SLA — GitHub Pages + Supabase (v2, fiel ao Space)
 
-Versão hospedável da Central de Guerras da **-VENDETTA-** (Ragnarok Yggdrasil),
-sem build: HTML/CSS/JS puro no GitHub Pages + banco/login no Supabase.
+Mesma central construída no Space `guerras-sla-vendetta`, hospedável:
+site estático no GitHub Pages + banco/login no Supabase.
 
-- **Público** (sem login): vê só a tela **Hoje** — contagem da próxima batalha,
-  mapa dos territórios, Batalha (onde ir), Suprimentos (para onde levar) e
-  Clã (quem está ativo). Sem nenhum botão de editar/adicionar.
-- **Login do General**: cadastro/login por e-mail e senha (Supabase Auth).
-  Quem se cadastra fica registrado na tabela `profiles`.
-- **Cargo Guerra**: só quem tem o cargo enxerga e edita Mapa, Facções,
-  Batalhas, Clã, Legiões, Equipes, Suprimentos, Diplomacia, Histórico e
-  Guia e ajustes. A trava é no banco (Row Level Security), não só na tela:
-  mesmo chamando a API direto, quem não tem Guerra não escreve nada, e
-  Diplomacia/Histórico nem leitura pública têm.
-- O cargo só é dado pelo dono (admin) ou por quem já tem Guerra, em
-  **Guia e ajustes → Cargo Guerra**. Ninguém se promove sozinho (trigger no banco).
+- **Visual idêntico ao Space**: logo Ragnarok Yggdrasil transparente,
+  tema preto-azulado/cristal ciano, claro/escuro/sistema, mapa base
+  4K dos 6 reinos com banner “Guerra do Território”, facções com
+  bandeira/nome na fonte do jogo/território/habilidades dos prints,
+  ícones de classe dos prints (Bardo e Odalisca separados).
+- **Pins limpos**: sem imagem pequena do local — losango na cor do
+  estado com o nível dentro (🎯 = alvo prioritário).
+- **Público**: só a tela **Hoje** centralizada + **Login do General**
+  ao lado, sem botões de editar/adicionar. Estratégia, plano B,
+  defesa, prioridade, diplomacia, checklist, guia e histórico nem
+  saem do banco para o público (views `gw_public_*`).
+- **Cargo Guerra**: Mapa, Facções, Batalhas, Clã, Legiões, Equipes,
+  Suprimentos, Diplomacia, Histórico e Guia e ajustes só para quem
+  fez login e tem a tag. Trava no banco (RLS), não só na tela.
+  O cargo só é dado pelo dono (admin) ou por quem já tem Guerra,
+  no **Login do General**. Ninguém se promove sozinho.
+- Mapa: arrastar move, zoom só pela lupa (+/−), sem scroll/pinça.
+
+## Atualizando quem já subiu a v1 (caso do repo `slaroy`)
+
+1. No Supabase, **SQL Editor → New query**: cola todo o
+   `supabase/schema.sql` novo e **Run**. Ele roda por cima da v1 sem
+   apagar contas/perfis; cria as tabelas `gw_*` fiéis ao Space e
+   semeia as 6 facções e os 76 territórios nas posições do mapa.
+   (As tabelas antigas da v1 ficam paradas, sem uso — dados de teste
+   digitados na v1 não migram; territórios/facções vêm corretos.)
+2. No GitHub, sobe os arquivos novos por cima dos antigos
+   (**Add file → Upload files**), **menos o `config.js`** — mantém o
+   teu, que já tem a URL e a chave. Se sobrescrever sem querer, é só
+   colar de novo: URL `https://xxxx.supabase.co` (sem `/rest/v1`) e
+   a **Publishable key**, mantendo as aspas.
+3. Apaga do repo os arquivos velhos que não existem mais no pacote
+   (`assets/app.js`, `assets/data.js`, `assets/styles.css`), se
+   ficarem sobrando — não quebram nada, só ocupam espaço.
+4. Espera ~1 minuto e recarrega o site (Ctrl+F5 se vier o antigo).
+
+## Instalando do zero
+
+1. **Supabase**: cria conta/projeto grátis em https://supabase.com.
+2. **SQL**: SQL Editor → cola `supabase/schema.sql` → Run.
+3. **Chaves**: Project Settings → API: copia a **Project URL** e a
+   **Publishable key** para o `config.js` (mantém as aspas; nunca a
+   Secret key).
+4. **GitHub**: cria repo público, sobe todos os arquivos desta pasta
+   para a raiz, **Settings → Pages** → Branch `main`, pasta `/ (root)`.
+   Site em `https://SEU-USUARIO.github.io/NOME-DO-REPO/`.
+5. **Supabase Auth**: Authentication → URL Configuration → Site URL =
+   endereço do site. Em Providers → Email, decide se mantém
+   “Confirm email” (ligado = cadastro confirma pelo e-mail antes de
+   entrar).
+6. **Primeiro admin**: cadastra-se no Login do General do site e, no
+   SQL Editor, roda trocando o e-mail:
+   ```sql
+   update public.profiles set role = 'admin' where email = 'seu-email@exemplo.com';
+   ```
+   Recarrega: todas as áreas abrem e você aprova os generais.
 
 ## Arquivos
 
 ```
-index.html            página única
-config.js             ← você preenche URL + anon key do Supabase
-assets/styles.css     tema claro/escuro, responsivo
-assets/app.js         lógica (Hoje, mapa, login, áreas Guerra, CRUD)
-assets/data.js        seed local de reserva (antes de configurar)
-supabase/schema.sql   tabelas + RLS + policies + seed (6 facções, 76 territórios)
-.nojekyll             para o GitHub Pages servir os arquivos como estão
+index.html            página (carrega config.js + bundle)
+config.js             ← tua URL + chave pública do Supabase
+assets/               bundle + imagens (mapa 4K, logo, facções, classes)
+supabase/schema.sql   tabelas gw_* + RLS + views públicas + seed
+fonte/                código-fonte (App do Space + adaptador Supabase)
+.nojekyll             GitHub Pages serve os arquivos como estão
 ```
 
-## Passo a passo
+Sem preencher o `config.js`, o site abre em **demonstração** pública
+(mapa e facções de referência, sem login/salvamento) — bom para
+conferir o visual antes de ligar o banco.
 
-### 1. Criar o projeto no Supabase
-1. Entre em https://supabase.com e crie uma conta (grátis).
-2. **New project** → nome (ex.: `guerras-vendetta`), senha do banco (guarde),
-   região mais perto (ex.: South America). Aguarde provisionar.
+## Limites honestos
 
-### 2. Rodar o SQL
-1. No projeto, abra **SQL Editor → New query**.
-2. Cole todo o conteúdo de `supabase/schema.sql` e clique **Run**.
-   Isso cria as tabelas, liga o RLS, cria as policies, o cadastro automático
-   de perfil e semeia as 6 facções e os 76 territórios.
-3. (Recomendado) Em **Authentication → Providers → Email**, decida se quer
-   confirmação por e-mail. Para a liderança entrar sem fricção, muita gente
-   desliga "Confirm email" no começo — mas aí qualquer e-mail cadastra;
-   o cargo Guerra continua dependendo da sua aprovação.
-
-### 3. Pegar as chaves e preencher o config.js
-1. **Project Settings → API**: copie a **Project URL** e a chave **anon public**.
-2. Cole as duas em `config.js` (substituindo os `COLE_AQUI_...`).
-   A anon key é pública por desenho — quem protege os dados é o RLS.
-   **Nunca** coloque a `service_role` key no site.
-
-### 4. Criar o repositório e ativar o GitHub Pages
-1. Em https://github.com, **New repository** (ex.: `guerras-vendetta`), público.
-2. Suba **todos os arquivos desta pasta** para a raiz do repositório
-   (pela interface: *Add file → Upload files*, arrastando tudo, inclusive
-   as pastas `assets/` e `supabase/` e o arquivo `.nojekyll`).
-3. **Settings → Pages → Build and deployment**: Source = *Deploy from a branch*,
-   Branch = `main`, pasta `/ (root)`. Salve.
-4. Em ~1 minuto o site fica em `https://SEU-USUARIO.github.io/guerras-vendetta/`.
-5. No Supabase, **Authentication → URL Configuration**: coloque essa URL em
-   *Site URL* (e em *Redirect URLs* se usar confirmação por e-mail).
-
-### 5. Primeiro admin (você)
-1. Abra o site publicado, clique **Login do General → Cadastrar** com seu e-mail.
-2. No Supabase **SQL Editor**, rode (trocando o e-mail):
-   ```sql
-   update public.profiles set role = 'admin' where email = 'seu-email@exemplo.com';
-   ```
-3. Recarregue o site: todas as áreas aparecem. A partir daí, quem se cadastrar
-   aparece em **Guia e ajustes → Cargo Guerra** e você (ou quem já tem Guerra)
-   muda o cargo da pessoa para `guerra`.
-
-## Uso no dia a dia
-- Mande o link do GitHub Pages para todo mundo: público só vê o Hoje.
-- Generais se cadastram pelo **Login do General**; você aprova o cargo.
-- Edições (território no pin do mapa, batalha, suprimentos com destino,
-  membros/classe/presença, legiões, equipes com vagas por classe — Bardo e
-  Odalisca separados —, diplomacia, histórico) salvam direto no Supabase e
-  todo mundo vê a versão nova ao recarregar.
-- Mapa: arrastar move, zoom só pelos botões +/− (scroll do mouse desativado
-  no mapa, como pedido).
-
-## Limites honestos desta versão
-- É uma **réplica do essencial**, não um clone pixel a pixel do Space:
-  o mapa é esquemático (pins posicionados sobre fundo em degradê por reino),
-  sem a imagem 4K, sem os recortes de cidade/facção dos prints e sem os
-  ícones de classe desenhados (usa selo com iniciais da classe).
-- Posições dos 76 pins são aproximadas/editáveis (colunas `x`/`y` em
-  `territories`); nomes vieram dos prints/guias e devem ser conferidos no jogo.
-- CRUD é simples (adicionar/excluir; edição fina de território pelo pin;
-  cargo pelo seletor). Sem presença em tempo real, sem upload de imagem,
-  sem histórico automático de alterações.
-- Plano grátis do Supabase pausa o projeto após ~1 semana sem uso
-  (é só reativar no painel) e tem limites de banco/usuários generosos
-  para uma guild.
-- Segurança depende de rodar o `schema.sql` inteiro. Se pular o RLS,
-  a anon key vira chave de escrita — não pule.
+- É o mesmo código de tela do Space, com a camada de dados trocada
+  para Supabase; o que muda: login por e-mail/senha (não conta Muse),
+  sem “quem está na mesa agora”, e mudanças aparecem ao recarregar
+  (sem tempo real).
+- Não foi testado contra um projeto Supabase real daqui — o primeiro
+  teste é o teu, depois de rodar o SQL novo. Se der erro, manda o
+  print da mensagem que a gente corrige.
+- Posições dos pins e nomes “a confirmar” são os mesmos do Space:
+  aproximados, editáveis no mapa (Mover pin / Editar).
+- Plano grátis do Supabase pausa após ~1 semana sem uso (reativa no
+  painel). Fonte da logo/títulos vem do Google Fonts; sem internet
+  para ela, cai para fonte do sistema.
+- Para editar o código depois: `fonte/` + `bun install` + `bun run
+  build` gera novo bundle em `dist/assets` (renomeia o CSS emitido
+  para `.css` e atualiza os nomes no `index.html`).

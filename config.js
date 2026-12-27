@@ -1,9 +1,14 @@
 // ============================================================
-// CONFIGURAÇÃO — preencha com os dados do SEU projeto Supabase
-// Supabase Dashboard > Project Settings > API
-// A anon key é pública por desenho (a proteção real é o RLS
-// configurado em supabase/schema.sql). NUNCA coloque aqui a
-// service_role key.
+// CONFIGURAÇÃO — dados do SEU projeto Supabase
+// Supabase Dashboard > Project Settings > API Keys / Data API
+// - SUPABASE_URL: só "https://xxxx.supabase.co" (sem /rest/v1,
+//   sem barra no fim)
+// - SUPABASE_ANON_KEY: a chave "Publishable key" (sb_publishable_...)
+//   ou a antiga "anon public". Ela é pública por desenho — quem
+//   protege os dados é o RLS do supabase/schema.sql.
+// - NUNCA coloque aqui a Secret key / service_role.
+// Ao atualizar o site no GitHub, MANTÉM este arquivo como está
+// (com a tua URL e chave) — não sobrescreve com o do pacote.
 // ============================================================
-window.SUPABASE_URL = "https://myhdtsbvpycqighaozpm.supabase.co";       // ex.: https://abcdefgh.supabase.co
-window.SUPABASE_ANON_KEY = "sb_publishable_dtyl4kvK766IAKnOZMrHhQ_4a9OdhpJ";        // chave "anon public"
+window.SUPABASE_URL = "COLE_AQUI_A_URL_DO_PROJETO";
+window.SUPABASE_ANON_KEY = "COLE_AQUI_A_CHAVE_PUBLICA";
