@@ -5,5 +5,5 @@
 // configurado em supabase/schema.sql). NUNCA coloque aqui a
 // service_role key.
 // ============================================================
-window.SUPABASE_URL = "https://myhdtsbvpycqighaozpm.supabase.co/rest/v1/";       // ex.: https://abcdefgh.supabase.co
+window.SUPABASE_URL = "https://myhdtsbvpycqighaozpm.supabase.co";       // ex.: https://abcdefgh.supabase.co
 window.SUPABASE_ANON_KEY = "sb_publishable_dtyl4kvK766IAKnOZMrHhQ_4a9OdhpJ";        // chave "anon public"
