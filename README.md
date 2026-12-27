@@ -21,6 +21,21 @@ site estático no GitHub Pages + banco/login no Supabase.
   no **Login do General**. Ninguém se promove sozinho.
 - Mapa: arrastar move, zoom só pela lupa (+/−), sem scroll/pinça.
 
+## Correção v3 — “Não deu para carregar a central de guerra”
+
+Testado contra o projeto real em 27/12/2026: as 9 views
+`gw_public_*` respondem 200 (76 territórios, 6 facções), chave no
+formato `sb_publishable_...` e CORS liberado — o banco está certo.
+O erro na tela era a aba aberta com cache antigo (config/bundle de
+antes da correção da chave) e/ou o cache de schema do PostgREST
+logo após o Run do SQL; “Tentar de novo” reutiliza o que já está
+na memória da página. **Fecha a aba e abre o site de novo (ou
+Ctrl+F5)** que carrega. Esta v3 mostra o erro exato na tela, tem
+botão “Recarregar a página”, limpa sessão velha inválida sozinha e
+o SQL termina com `notify pgrst, 'reload schema'`. Para atualizar:
+sobe `index.html` + `assets/app-hstx31dh.js` +
+`assets/app-8cnt2kma.css` (sem trocar teu `config.js`).
+
 ## Atualizando quem já subiu a v1 (caso do repo `slaroy`)
 
 1. No Supabase, **SQL Editor → New query**: cola todo o

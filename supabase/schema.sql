@@ -328,3 +328,7 @@ insert into public.gw_territories (name,level,region,x,y,notes) values ('Trono d
 insert into public.gw_territories (name,level,region,x,y,notes) values ('Muspelheim Oeste',1,'Muspelheim',11.0,37.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
 insert into public.gw_territories (name,level,region,x,y,notes) values ('Niflheim Leste',1,'Niflheim',70.0,15.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
 insert into public.gw_territories (name,level,region,x,y,notes) values ('Vanaheim Oeste',3,'Vanaheim',36.0,82.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+
+-- Forca o PostgREST a recarregar o cache do schema na hora
+-- (sem isso o site pode dar erro por alguns minutos apos o Run).
+notify pgrst, 'reload schema';

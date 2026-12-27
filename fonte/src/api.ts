@@ -187,9 +187,11 @@ function requireConfigured() {
 async function rest(
   table: string,
   opts: { method?: string; query?: string; body?: unknown; prefer?: string } = {},
+  retriedAnon = false,
 ): Promise<any> {
   requireConfigured();
   await ensureSession();
+  const hadSession = Boolean(session);
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${opts.query ? `?${opts.query}` : ""}`, {
     method: opts.method ?? "GET",
     headers: {
@@ -201,8 +203,19 @@ async function rest(
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw friendlyError(data, "Não deu para salvar no Supabase.");
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { message: text }; }
+  if (!res.ok) {
+    // Sessão velha/inválida no aparelho não pode travar a central:
+    // limpa e tenta uma vez como público.
+    if (res.status === 401 && hadSession && !retriedAnon) {
+      storeSession(null);
+      return rest(table, opts, true);
+    }
+    const err = friendlyError(data, "Não deu para falar com o Supabase.");
+    const code = data?.code ? ` (${data.code})` : "";
+    throw new Error(`${err.message}${code}`);
+  }
   return data;
 }
 

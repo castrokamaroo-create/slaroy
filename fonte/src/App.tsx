@@ -476,7 +476,13 @@ export function App() {
       <div className="ragna-bg min-h-screen text-[var(--text)]">
         <div className="p-6 text-center">
           <p className="mb-3">Não deu para carregar a central de guerra.</p>
-          <Btn variant="primary" onClick={() => state.refetch()}>Tentar de novo</Btn>
+          {state.error instanceof Error && state.error.message && (
+            <p className="mx-auto mb-3 max-w-xl break-words text-sm text-[var(--dim)]">{state.error.message}</p>
+          )}
+          <div className="flex flex-wrap justify-center gap-2">
+            <Btn variant="primary" onClick={() => state.refetch()}>Tentar de novo</Btn>
+            <Btn onClick={() => window.location.reload()}>Recarregar a página</Btn>
+          </div>
         </div>
       </div>
     );
