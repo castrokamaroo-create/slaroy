@@ -183,6 +183,11 @@ function requireConfigured() {
   }
 }
 
+// Home/Hoje nunca bloqueia: erro em tabela protegida (ex.: 42501 sem
+// cargo Guerra) vira lista vazia, nao tela de erro. Restricao e das
+// abas editaveis, nao da Home.
+const safeRows = (p: Promise<any>): Promise<any> => p.catch(() => []);
+
 // ---------- REST ----------
 async function rest(
   table: string,
@@ -279,8 +284,12 @@ async function getState(): Promise<State> {
 
   let profile: any = null;
   if (session) {
-    const rows = await rest("profiles", { query: `id=eq.${session.user.id}&select=*` });
-    profile = rows?.[0] ?? null;
+    try {
+      const rows = await safeRows(rest("profiles", { query: `id=eq.${session.user.id}&select=*` }));
+      profile = rows?.[0] ?? null;
+    } catch {
+      profile = null; // sem cargo confirmado: Home publica carrega igual
+    }
   }
   const role: string = profile?.role ?? "";
   const isGuerra = role === "guerra" || role === "admin";
@@ -296,15 +305,15 @@ async function getState(): Promise<State> {
     // Público: só as views com lista branca (o resto nem sai do banco).
     const [settings, members, legions, territories, battles, presence, supplies, teams, factions] =
       await Promise.all([
-        rest("gw_public_settings", { query: "select=*" }),
-        rest("gw_public_members", { query: "select=*&order=name.asc" }),
-        rest("gw_public_legions", { query: "select=*&order=name.asc" }),
-        rest("gw_public_territories", { query: "select=*&order=name.asc" }),
-        rest("gw_public_battles", { query: "select=*" }),
-        rest("gw_public_presence", { query: "select=*" }),
-        rest("gw_public_supplies", { query: "select=*&order=name.asc" }),
-        rest("gw_public_teams", { query: "select=*&order=name.asc" }),
-        rest("gw_public_factions", { query: "select=*&order=sort.asc" }),
+        safeRows(rest("gw_public_settings", { query: "select=*" })),
+        safeRows(rest("gw_public_members", { query: "select=*&order=name.asc" })),
+        safeRows(rest("gw_public_legions", { query: "select=*&order=name.asc" })),
+        safeRows(rest("gw_public_territories", { query: "select=*&order=name.asc" })),
+        safeRows(rest("gw_public_battles", { query: "select=*" })),
+        safeRows(rest("gw_public_presence", { query: "select=*" })),
+        safeRows(rest("gw_public_supplies", { query: "select=*&order=name.asc" })),
+        safeRows(rest("gw_public_teams", { query: "select=*&order=name.asc" })),
+        safeRows(rest("gw_public_factions", { query: "select=*&order=sort.asc" })),
       ]);
     const s = settings?.[0] ?? {};
     return {
@@ -329,19 +338,19 @@ async function getState(): Promise<State> {
 
   const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles] =
     await Promise.all([
-      rest("gw_settings", { query: "id=eq.1&select=*" }),
-      rest("gw_members", { query: "select=*&order=name.asc" }),
-      rest("gw_legions", { query: "select=*&order=name.asc" }),
-      rest("gw_territories", { query: "select=*&order=name.asc" }),
-      rest("gw_battles", { query: "select=*&order=starts_at.asc" }),
-      rest("gw_presence", { query: "select=*" }),
-      rest("gw_supplies", { query: "select=*&order=name.asc" }),
-      rest("gw_teams", { query: "select=*&order=name.asc" }),
-      rest("gw_team_slots", { query: "select=*&order=sort.asc,id.asc" }),
-      rest("gw_diplomacy", { query: "select=*&order=name.asc" }),
-      rest("gw_checklist_items", { query: "select=*&order=sort.asc,id.asc" }),
-      rest("gw_factions", { query: "select=*&order=sort.asc,name.asc" }),
-      rest("profiles", { query: "select=*&order=created_at.asc" }),
+      safeRows(rest("gw_settings", { query: "id=eq.1&select=*" })),
+      safeRows(rest("gw_members", { query: "select=*&order=name.asc" })),
+      safeRows(rest("gw_legions", { query: "select=*&order=name.asc" })),
+      safeRows(rest("gw_territories", { query: "select=*&order=name.asc" })),
+      safeRows(rest("gw_battles", { query: "select=*&order=starts_at.asc" })),
+      safeRows(rest("gw_presence", { query: "select=*" })),
+      safeRows(rest("gw_supplies", { query: "select=*&order=name.asc" })),
+      safeRows(rest("gw_teams", { query: "select=*&order=name.asc" })),
+      safeRows(rest("gw_team_slots", { query: "select=*&order=sort.asc,id.asc" })),
+      safeRows(rest("gw_diplomacy", { query: "select=*&order=name.asc" })),
+      safeRows(rest("gw_checklist_items", { query: "select=*&order=sort.asc,id.asc" })),
+      safeRows(rest("gw_factions", { query: "select=*&order=sort.asc,name.asc" })),
+      safeRows(rest("profiles", { query: "select=*&order=created_at.asc" })),
     ]);
   const s = settings?.[0] ?? {};
   return {

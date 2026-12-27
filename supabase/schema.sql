@@ -232,6 +232,19 @@ grant select on public.gw_public_settings, public.gw_public_members,
   public.gw_public_supplies, public.gw_public_teams,
   public.gw_public_factions to anon, authenticated;
 
+-- GRANTs das tabelas base: RLS sozinha nao basta, sem privilegio o
+-- PostgREST devolve 42501 ate para admin e a Home nao carrega logado.
+-- Quem barra linha a linha e a RLS acima (gw_* so Guerra; profiles so
+-- o proprio ou Guerra). Anon nao recebe nada nas tabelas base.
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on
+  public.gw_settings, public.gw_factions, public.gw_territories,
+  public.gw_legions, public.gw_members, public.gw_battles,
+  public.gw_presence, public.gw_supplies, public.gw_teams,
+  public.gw_team_slots, public.gw_diplomacy, public.gw_checklist_items
+  to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- ===== Seed: 6 faccoes (prints da tela de escolha de reino) =====
 insert into public.gw_factions (slug,name,god,epithet,color,description,sort) values ('muspelheim','Muspelheim','Surtr','Valente','#d64541','Todos os que trilharem o caminho de Surtr serão contados entre os Escolhidos de Muspelheim.
 Os conquistadores são incomparáveis em romper formações, queimar cidades e tomar terras com suas lâminas e ira.
