@@ -41,7 +41,7 @@ type TeamSlot = State["teamSlots"][number];
 type Diplomacy = State["diplomacy"][number];
 type Faction = State["factions"][number];
 
-type Tab = "hoje" | "general" | "mapa" | "faccoes" | "batalhas" | "cla" | "legioes" | "equipes" | "suprimentos" | "diplomacia" | "historico" | "guia";
+type Tab = "hoje" | "general" | "cadastrados" | "mapa" | "faccoes" | "batalhas" | "cla" | "legioes" | "equipes" | "suprimentos" | "diplomacia" | "historico" | "guia";
 
 const HOJE_TAB: { id: Tab; label: string; icon: ReactNode } = {
   id: "hoje", label: "Hoje", icon: <Swords size={17} />,
@@ -65,6 +65,12 @@ const TABS: Array<{ id: Tab; label: string; icon: ReactNode }> = [
 // menu na versão de quem tem o cargo Guerra.
 const GENERAL_TAB: { id: Tab; label: string; icon: ReactNode } = {
   id: "general", label: "Login do General", icon: <Crown size={17} />,
+};
+
+// Cadastrados: só quem tem Guerra/admin ve (todos os cadastros,
+// dar/tirar tag e excluir). Publico e general sem tag nao veem.
+const CADASTRADOS_TAB: { id: Tab; label: string; icon: ReactNode } = {
+  id: "cadastrados", label: "Cadastrados", icon: <Users size={17} />,
 };
 
 const STATUS_LABEL: Record<Territory["status"], string> = {
@@ -432,6 +438,7 @@ export function App() {
   const requestGuerra = useMutation({ mutationFn: (nick: string) => api.requestGuerraAccess({ nick }), onSuccess: done("Cadastro de General registrado. O dono ou quem tem a tag Guerra aprova no Login do General."), onError });
   const grantGuerra = useMutation({ mutationFn: (a: Parameters<typeof api.grantGuerraAccess>[0]) => api.grantGuerraAccess(a), onSuccess: done("Cargo Guerra concedido."), onError });
   const revokeGuerra = useMutation({ mutationFn: (museId: string) => api.revokeGuerraAccess({ museId }), onSuccess: done("Cargo Guerra removido."), onError });
+  const deleteProfile = useMutation({ mutationFn: (museId: string) => api.deleteProfile({ museId }), onSuccess: done("Cadastro excluído."), onError });
   const authSignIn = useMutation({ mutationFn: (a: Parameters<typeof api.authSignIn>[0]) => api.authSignIn(a), onSuccess: done("Login feito. Bem-vindo, General."), onError });
   const authSignUp = useMutation({
     mutationFn: (a: Parameters<typeof api.authSignUp>[0]) => api.authSignUp(a),
@@ -496,6 +503,7 @@ export function App() {
     requestGuerra: (nick: string) => requestGuerra.mutate(nick),
     grantGuerra: (a) => grantGuerra.mutate(a),
     revokeGuerra: (museId) => revokeGuerra.mutate(museId),
+    deleteProfile: (museId) => deleteProfile.mutate(museId),
     authSignIn: (a) => authSignIn.mutate(a),
     authSignUp: (a) => authSignUp.mutate(a),
     authSignOut: () => authSignOut.mutate(),
@@ -576,7 +584,7 @@ export function App() {
         {/* Público: Hoje centralizado, com o Login do General ao lado.
             Guerra: menu normal (à esquerda, rolável), Login no fim. */}
         <div className={`flex gap-1 overflow-x-auto px-3 py-2 ${isGuerra ? "" : "justify-center"}`}>
-          {(isGuerra ? [...TABS, GENERAL_TAB] : [HOJE_TAB, GENERAL_TAB]).map((t) => (
+          {(isGuerra ? [...TABS, CADASTRADOS_TAB, GENERAL_TAB] : [HOJE_TAB, GENERAL_TAB]).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -590,7 +598,7 @@ export function App() {
               }`}
             >
               {t.icon}{t.label}
-              {t.id === "general" && isGuerra && data.guerraRequests.length > 0 && (
+              {(t.id === "general" || t.id === "cadastrados") && isGuerra && data.guerraRequests.length > 0 && (
                 <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[11px] font-bold text-white">
                   {data.guerraRequests.length}
                 </span>
@@ -619,6 +627,7 @@ export function App() {
         {isGuerra && tab === "diplomacia" && <Diplomacia ctx={ctx} />}
         {isGuerra && tab === "historico" && <Historico ctx={ctx} />}
         {isGuerra && tab === "guia" && <Guia ctx={ctx} />}
+        {isGuerra && tab === "cadastrados" && <Cadastrados ctx={ctx} />}
       </main>
     </div>
   );
@@ -635,6 +644,7 @@ interface Ctx {
   requestGuerra: (nick: string) => void;
   grantGuerra: (a: Parameters<typeof api.grantGuerraAccess>[0]) => void;
   revokeGuerra: (museId: string) => void;
+  deleteProfile: (museId: string) => void;
   authSignIn: (a: Parameters<typeof api.authSignIn>[0]) => void;
   authSignUp: (a: Parameters<typeof api.authSignUp>[0]) => void;
   authSignOut: () => void;
@@ -2649,7 +2659,6 @@ function SupplyForm({ ctx, initial, onSave, onCancel, onDelete }: {
 // territórios cadastrados com aquela região.
 function Faccoes({ ctx }: { ctx: Ctx }) {
   const { data } = ctx;
-  const [editing, setEditing] = useState<Faction | null>(null);
   return (
     <div className="space-y-4">
       <div>
@@ -2658,14 +2667,6 @@ function Faccoes({ ctx }: { ctx: Ctx }) {
           Bandeira, cor, deus e texto de cada reino da Guerra do Território, com as cidades cadastradas em cada um.
         </p>
       </div>
-      {editing && (
-        <FactionForm
-          key={editing.id}
-          initial={editing}
-          onCancel={() => setEditing(null)}
-          onSave={(v) => { ctx.saveFaction(v); setEditing(null); }}
-        />
-      )}
       {data.factions.length === 0 ? (
         <Empty
           text="Nenhuma facção carregada ainda. Carrega as dos 6 reinos (Muspelheim, Niflheim, Helheim, Asgard, Vanaheim e Alfheim) com bandeira, cor e texto de cada uma."
@@ -2768,9 +2769,6 @@ function Faccoes({ ctx }: { ctx: Ctx }) {
                     <Btn variant="primary" onClick={() => ctx.openRegion(f.name)}>
                       <MapIcon size={16} /> Ver {f.name} no mapa
                     </Btn>
-                    <Btn variant="chip" ariaLabel={`Editar facção ${f.name}`} onClick={() => setEditing(f)}>
-                      <Pencil size={14} /> Editar
-                    </Btn>
                   </div>
                 </div>
               </section>
@@ -2779,65 +2777,6 @@ function Faccoes({ ctx }: { ctx: Ctx }) {
         </div>
       )}
     </div>
-  );
-}
-
-function FactionForm({ initial, onSave, onCancel }: {
-  initial: Faction;
-  onSave: (v: Parameters<typeof api.saveFaction>[0]) => void;
-  onCancel: () => void;
-}) {
-  const [name, setName] = useState(initial.name);
-  const [god, setGod] = useState(initial.god);
-  const [epithet, setEpithet] = useState(initial.epithet);
-  const [color, setColor] = useState(initial.color);
-  const [description, setDescription] = useState(initial.description);
-  const [notes, setNotes] = useState(initial.notes);
-  const [error, setError] = useState("");
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) { setError("A facção precisa de um nome."); return; }
-    onSave({ id: initial.id, name: name.trim(), god, epithet, color, description, notes });
-  };
-
-  return (
-    <Panel title={`Editar ${initial.name}`}>
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nome do reino *"><input value={name} onChange={(e) => setName(e.target.value)} {...FIELDS.saveFaction.name} /></Field>
-        <Field label="Deus"><input value={god} onChange={(e) => setGod(e.target.value)} {...FIELDS.saveFaction.god} /></Field>
-        <Field label="Título"><input value={epithet} onChange={(e) => setEpithet(e.target.value)} {...FIELDS.saveFaction.epithet} /></Field>
-        <Field label="Cor oficial">
-          <span className="flex items-center gap-2">
-            <input
-              aria-label="Cor oficial da facção"
-              {...FIELDS.saveFaction.color}
-              type="color"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-              className="h-10 w-16 shrink-0 cursor-pointer p-1"
-            />
-            <span className="text-sm text-[var(--dim)]">{color}</span>
-            <FactionBanner faction={{ ...initial, color }} height={36} />
-          </span>
-        </Field>
-        <div className="sm:col-span-2">
-          <Field label="Texto da facção">
-            <textarea rows={5} value={description} onChange={(e) => setDescription(e.target.value)} {...FIELDS.saveFaction.description} />
-          </Field>
-        </div>
-        <div className="sm:col-span-2">
-          <Field label="Observações da liderança (alianças, quem manda no reino…)">
-            <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} {...FIELDS.saveFaction.notes} />
-          </Field>
-        </div>
-        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
-        <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <Btn variant="primary" type="submit"><Check size={16} /> Salvar facção</Btn>
-          <Btn onClick={onCancel}>Cancelar</Btn>
-        </div>
-      </form>
-    </Panel>
   );
 }
 
@@ -3065,6 +3004,54 @@ function Guia({ ctx }: { ctx: Ctx }) {
         </ul>
       </Panel>
     </div>
+  );
+}
+
+// Menu Cadastrados (so Guerra/admin): todos os cadastros do Login
+// do General, com dar/tirar tag Guerra e excluir (nunca a si mesmo;
+// admin geral nao e excluido nem rebaixado aqui).
+const ROLE_LABEL: Record<string,string> = { admin: "Admin geral", guerra: "Guerra", general: "Aguardando tag", recusado: "Recusado" };
+function Cadastrados({ ctx }: { ctx: Ctx }) {
+  const list = ctx.data.cadastrados;
+  return (
+    <Panel title="Cadastrados — dar tag Guerra ou excluir">
+      <p className="text-sm text-[var(--dim)]">
+        Todos que se cadastraram no Login do General. Dar a tag <strong className="text-[var(--text)]">Guerra</strong> libera
+        as áreas da liderança; excluir apaga o cadastro da lista (a pessoa pode se cadastrar de novo).
+      </p>
+      {list.length === 0 ? <p className="mt-3 text-sm text-[var(--dim)]">Nenhum cadastro ainda.</p> : (
+        <ul className="mt-3 divide-y divide-[var(--border)]">
+          {list.map((c) => {
+            const isSelf = c.id === ctx.youId;
+            const isAdmin = c.role === "admin";
+            return (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <strong>{c.nick || "Sem nick"}</strong>{isSelf && <span className="text-[var(--dim)]"> (você)</span>}
+                  <span className="block break-all text-[var(--dim)]">{c.email}</span>
+                  <span className="text-[var(--dim)]">{ROLE_LABEL[c.role] ?? c.role}{c.createdAt ? ` · cadastrado em ${fmtDateTime(c.createdAt)}` : ""}</span>
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {!isAdmin && c.role !== "guerra" && (
+                    <Btn variant="primary" onClick={() => ctx.grantGuerra({ museId: c.id, name: c.nick || c.email })}>
+                      <Check size={15} /> Dar tag Guerra
+                    </Btn>
+                  )}
+                  {c.role === "guerra" && !isSelf && (
+                    <Btn onClick={() => ctx.revokeGuerra(c.id)}><Trash2 size={15} /> Tirar tag</Btn>
+                  )}
+                  {!isSelf && !isAdmin && (
+                    <Btn onClick={() => { if (window.confirm(`Excluir o cadastro de ${c.nick || c.email}?`)) ctx.deleteProfile(c.id); }}>
+                      <Trash2 size={15} /> Excluir
+                    </Btn>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }
 

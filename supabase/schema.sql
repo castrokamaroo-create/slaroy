@@ -27,11 +27,21 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from public.profiles where id = auth.uid() and role in ('guerra','admin'));
 $$;
 
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin');
+$$;
+
+-- Admin geral do site: castro.kamaroo@gmail.com (Kam). Se a conta
+-- ja existe, garante admin; cadastro novo com esse e-mail nasce admin.
+update public.profiles set role = 'admin' where lower(email) = 'castro.kamaroo@gmail.com';
+
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, email, nick)
-  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'nick',''))
+  insert into public.profiles (id, email, nick, role)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'nick',''),
+    case when lower(new.email) = 'castro.kamaroo@gmail.com' then 'admin' else 'general' end)
   on conflict (id) do nothing;
   return new;
 end; $$;
@@ -45,6 +55,12 @@ create trigger on_auth_user_created after insert on auth.users
 create or replace function public.protect_role()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  -- Admin geral nao e rebaixado pela tela; ninguem muda o proprio cargo.
+  if auth.uid() is not null and new.role is distinct from old.role
+     and (lower(old.email) = 'castro.kamaroo@gmail.com' or old.id = auth.uid())
+     and not (old.id = auth.uid() and old.role = 'recusado' and new.role = 'general') then
+    raise exception 'Cargo protegido: admin geral e o proprio cargo nao mudam aqui.';
+  end if;
   if new.role is distinct from old.role and auth.uid() is not null and not public.is_guerra() then
     if not (old.id = auth.uid() and old.role = 'recusado' and new.role = 'general') then
       raise exception 'So quem tem cargo Guerra pode mudar cargos.';
@@ -64,7 +80,11 @@ create policy profiles_insert on public.profiles for insert with check (id = aut
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update on public.profiles for update using (id = auth.uid() or public.is_guerra()) with check (id = auth.uid() or public.is_guerra());
 drop policy if exists profiles_delete on public.profiles;
-create policy profiles_delete on public.profiles for delete using (public.is_guerra());
+create policy profiles_delete on public.profiles for delete using (
+  id <> auth.uid()
+  and lower(email) <> 'castro.kamaroo@gmail.com'
+  and (public.is_admin() or (public.is_guerra() and role <> 'admin'))
+);
 
 -- ===== Tabelas da central (mesmos campos do Space) =====
 create table if not exists public.gw_settings (

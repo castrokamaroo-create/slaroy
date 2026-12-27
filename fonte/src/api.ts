@@ -102,6 +102,7 @@ export interface State {
   access: Access;
   guerraMembers: Array<{ museId: string; name: string; grantedBy: string; createdAt: string }>;
   guerraRequests: Array<{ museId: string; name: string; createdAt: string }>;
+  cadastrados: Array<{ id: string; email: string; nick: string; role: string; createdAt: string }>;
   settings: Settings;
   members: Member[]; legions: Legion[]; territories: Territory[];
   battles: Battle[]; presence: Presence[]; supplies: Supply[];
@@ -258,7 +259,7 @@ async function deleteRow(table: string, id: number): Promise<{ ok: true }> {
 function demoState(): State {
   return {
     access: { isGuerra: false, isOwner: false, loggedIn: false, pendingRequest: false, name: "" },
-    guerraMembers: [], guerraRequests: [],
+    guerraMembers: [], guerraRequests: [], cadastrados: [],
     settings: {
       guildName: "-VENDETTA-", kingdom: "", battleDays: "3,6,0",
       battleStart: "20:00", battleEnd: "21:00", meetingPoint: "",
@@ -317,7 +318,7 @@ async function getState(): Promise<State> {
       ]);
     const s = settings?.[0] ?? {};
     return {
-      access, guerraMembers: [], guerraRequests: [],
+      access, guerraMembers: [], guerraRequests: [], cadastrados: [],
       settings: {
         guildName: s.guild_name ?? "-VENDETTA-", kingdom: s.kingdom ?? "",
         battleDays: s.battle_days ?? "3,6,0", battleStart: s.battle_start ?? "20:00",
@@ -361,6 +362,9 @@ async function getState(): Promise<State> {
     guerraRequests: profiles
       .filter((p: any) => p.role === "general")
       .map((p: any) => ({ museId: p.id, name: p.nick || p.email || "", createdAt: p.created_at ?? "" })),
+    cadastrados: profiles.map((p: any) => ({
+      id: p.id, email: p.email ?? "", nick: p.nick ?? "", role: p.role ?? "general", createdAt: p.created_at ?? "",
+    })),
     settings: {
       guildName: s.guild_name ?? "-VENDETTA-", kingdom: s.kingdom ?? "",
       battleDays: s.battle_days ?? "3,6,0", battleStart: s.battle_start ?? "20:00",
@@ -497,6 +501,10 @@ export const api = {
       method: "PATCH", query: `id=eq.${a.museId}`,
       body: { role: "guerra" }, prefer: "return=minimal",
     });
+    return { ok: true as const };
+  },
+  async deleteProfile(a: { museId: string }) {
+    await rest("profiles", { method: "DELETE", query: `id=eq.${a.museId}`, prefer: "return=minimal" });
     return { ok: true as const };
   },
   async revokeGuerraAccess(a: { museId: string }) {
