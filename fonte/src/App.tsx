@@ -143,6 +143,9 @@ function ClassIcon({ className, size = 30 }: { className: string; size?: number 
 // Imagens dos locais foram retiradas a pedido do Kam; quem coloca
 // imagem no mapa e ele, manualmente, pelos itens do mapa.
 function TerritoryThumb({ territory, width = 64 }: { territory: Territory; width?: number }) {
+  if (territory.imageData) {
+    return <img src={territory.imageData} alt="" draggable={false} className="shrink-0 object-contain drop-shadow" style={{ width, maxHeight: width }} />;
+  }
   const size = Math.round(width * 0.75);
   return (
     <span
@@ -1248,7 +1251,14 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   onEditItem?: (item: MapItem) => void;
 }) {
   const { view, viewportRef, dragState, zoomAt, resetView } = map;
-  const pinWidth = Math.max(18, Math.min(28, 28 / Math.pow(view.scale, 0.65)));
+  // Escala proporcional sem estourar: o plano ja multiplica tudo por
+  // view.scale, entao o tamanho interno e alvo-na-tela / escala.
+  // Alvo cresce com sqrt(zoom) e tem teto (pin 22->34px, imagem ate
+  // 1,6x o tamanho escolhido, rotulo 9->12px).
+  const growth = Math.min(1.6, Math.sqrt(view.scale));
+  const pinScreen = 22 * Math.min(1.55, Math.sqrt(view.scale));
+  const pinWidth = pinScreen / view.scale;
+  const labelFont = (9 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale;
   const [dragItem, setDragItem] = useState<{ id: number; x: number; y: number; size: number } | null>(null);
   const itemGesture = useRef<{ id: number; mode: "move" | "resize"; startX: number; startY: number; origX: number; origY: number; origSize: number; moved: boolean; rect: DOMRect } | null>(null);
   const beginItem = (e: React.PointerEvent, item: MapItem, mode: "move" | "resize") => {
@@ -1266,7 +1276,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
     const dx = e.clientX - g.startX, dy = e.clientY - g.startY;
     if (Math.abs(dx) + Math.abs(dy) > 3) g.moved = true;
     if (g.mode === "move") setDragItem({ id: item.id, x: Math.min(100, Math.max(0, g.origX + (dx / g.rect.width) * 100)), y: Math.min(100, Math.max(0, g.origY + (dy / g.rect.height) * 100)), size: g.origSize });
-    else setDragItem({ id: item.id, x: g.origX, y: g.origY, size: Math.min(280, Math.max(24, Math.round(g.origSize + dx * view.scale))) });
+    else setDragItem({ id: item.id, x: g.origX, y: g.origY, size: Math.min(280, Math.max(24, Math.round(g.origSize + dx / growth))) });
   };
   const endItemGesture = (e: React.PointerEvent, item: MapItem) => {
     const g = itemGesture.current; if (!g || g.id !== item.id) return;
@@ -1320,30 +1330,39 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                 className="absolute -translate-x-1/2 -translate-y-1/2 !min-h-0 p-0"
                 style={{
                   left: `${t.x}%`, top: `${t.y}%`,
-                  width: pinWidth,
-                  height: pinWidth,
+                  width: t.imageData ? Math.min(180, (t.imageSize || 96) * growth) / view.scale : pinWidth,
+                  height: t.imageData ? "auto" : pinWidth,
                   zIndex: selected ? 30 : t.priority >= 2 ? 20 : 10,
                 }}
               >
+                {t.imageData ? (
+                  <span className="relative block">
+                    <img src={t.imageData} alt="" draggable={false} className="pointer-events-none block h-auto w-full drop-shadow"
+                      style={{ outline: selected ? "2px dashed #0891b2" : undefined, outlineOffset: 2 }} />
+                    <span aria-hidden className="absolute -left-1 -top-1 flex items-center justify-center rounded-full border border-white bg-[#334155] font-black text-white shadow"
+                      style={{ width: (18 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale, height: (18 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale, fontSize: (10 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale }}>{t.level ?? "?"}</span>
+                  </span>
+                ) : (
                 <span
                   aria-hidden
                   className="flex h-full w-full rotate-45 items-center justify-center rounded-[24%] font-black text-white shadow-md"
                   style={{
                     background: "#334155",
                     border: selected ? "3px solid #fff" : t.priority >= 2 ? "3px solid #7fe7ff" : "2px solid rgba(255,255,255,.9)",
-                    fontSize: Math.max(9, pinWidth * 0.42),
+                    fontSize: pinWidth * 0.42,
                   }}
                 >
                   <span className="-rotate-45">{t.level ?? "?"}</span>
                 </span>
+                )}
 
                 {t.priority >= 2 && (
-                  <span aria-hidden className="absolute -right-2 -top-2.5 drop-shadow" style={{ fontSize: Math.max(10, pinWidth * 0.5) }}>🎯</span>
+                  <span aria-hidden className="absolute -right-2 -top-2.5 drop-shadow" style={{ fontSize: pinWidth * 0.5 }}>🎯</span>
                 )}
-                {view.scale >= 1.7 && (
+                {(t.imageData || view.scale >= 1.7) && (
                   <span
                     className="pointer-events-none absolute left-1/2 top-full mt-0.5 w-max -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-1 py-px text-center font-semibold leading-tight text-white"
-                    style={{ fontSize: 9 / view.scale }}
+                    style={{ fontSize: labelFont }}
                   >
                     {t.name}
                   </span>
@@ -1366,7 +1385,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
               onPointerCancel={(e) => endItemGesture(e, item)}
               onClick={(e) => e.stopPropagation()}
               className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none select-none ${onMoveItem ? "cursor-grab active:cursor-grabbing" : ""}`}
-              style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: pos.size / view.scale, zIndex: selected ? 40 : 25 }}
+              style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: Math.min(200, pos.size * growth) / view.scale, zIndex: selected ? 40 : 25 }}
             >
               {item.imageData ? (
                 <img src={item.imageData} alt="" draggable={false} className="pointer-events-none block h-auto w-full"
@@ -1377,7 +1396,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
               )}
               {item.name && (
                 <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 w-max -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-1 py-px text-center font-semibold leading-tight text-white"
-                  style={{ fontSize: 9 / view.scale }}>
+                  style={{ fontSize: labelFont }}>
                   {item.name}
                 </span>
               )}
@@ -1553,11 +1572,15 @@ function shrinkImage(dataUrl: string): Promise<string> {
   });
 }
 
-function MapItemForm({ initial, onSave, onCancel, onDelete }: {
+function MapItemForm({ initial, onSave, onCancel, onDelete, title, saveLabel, hideName = false, deleteLabel = "Remover item" }: {
   initial: { id?: number; name: string; imageData: string; x: number; y: number; size: number };
   onSave: (v: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) => void;
   onCancel: () => void;
   onDelete?: () => void;
+  title?: string;
+  saveLabel?: string;
+  hideName?: boolean;
+  deleteLabel?: string;
 }) {
   const [name, setName] = useState(initial.name);
   const [original, setOriginal] = useState(initial.imageData);
@@ -1585,11 +1608,11 @@ function MapItemForm({ initial, onSave, onCancel, onDelete }: {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Adicionar item ao mapa"
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title ?? "Adicionar item ao mapa"}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-bold">🧲 {initial.id ? "Editar item do mapa" : "Adicionar item ao mapa"}</h2>
+          <h2 className="font-display text-lg font-bold">🧲 {title ?? (initial.id ? "Editar item do mapa" : "Adicionar item ao mapa")}</h2>
           <Btn variant="chip" ariaLabel="Fechar" onClick={onCancel}><X size={16} /></Btn>
         </div>
         <form className="grid gap-3" onSubmit={(e) => {
@@ -1621,19 +1644,21 @@ function MapItemForm({ initial, onSave, onCancel, onDelete }: {
                 onKeyUp={() => void process(original, true, tolerance)} />
             </Field>
           )}
+          {!hideName && (
           <Field label="Nome (aparece embaixo, caixa preta)">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" />
           </Field>
+          )}
           <Field label={`Tamanho: ${size}px`}>
             <input type="range" min={24} max={280} step={2} value={size} aria-label="Tamanho do item"
               onChange={(e) => setSize(Number(e.target.value))} />
           </Field>
-          <p className="text-[13px] text-[var(--dim)]">Depois de colocar: <strong>arrasta o imã</strong> pra qualquer lugar do mapa, <strong>arrasta o canto ↘</strong> pra aumentar/diminuir, clique nele pra editar.</p>
+          <p className="text-[13px] text-[var(--dim)]">Usa o controle de tamanho pra aumentar/diminuir. No mapa, a imagem substitui o losango deste território.</p>
           {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Btn variant="primary" type="submit"><Check size={16} /> {initial.id ? "Salvar item" : "Colocar no mapa 🧲"}</Btn>
+            <Btn variant="primary" type="submit"><Check size={16} /> {saveLabel ?? (initial.id ? "Salvar item" : "Colocar no mapa 🧲")}</Btn>
             <Btn onClick={onCancel}>Cancelar</Btn>
-            {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Remover item</Btn>}
+            {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> {deleteLabel}</Btn>}
           </div>
         </form>
       </div>
@@ -1662,6 +1687,7 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
   const [itemPlacing, setItemPlacing] = useState<"new" | "move" | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [itemDraft, setItemDraft] = useState<{ id?: number; name: string; imageData: string; x: number; y: number; size: number } | null>(null);
+  const [territoryImageDraft, setTerritoryImageDraft] = useState<Territory | null>(null);
   const [search, setSearch] = useState("");
   const selected = data.territories.find((t) => t.id === selectedId) ?? null;
   const visible = data.territories.filter((t) =>
@@ -1756,6 +1782,7 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
             <div className="flex gap-2">
               <Btn variant="chip" onClick={() => focusTerritory(selected)}>Centralizar</Btn>
               <Btn variant="chip" onClick={() => setPlacing(true)}>Mover pin</Btn>
+              <Btn variant="chip" onClick={() => setTerritoryImageDraft(selected)}>🖼️ {selected.imageData ? "Trocar imagem" : "Pôr imagem"}</Btn>
               <Btn variant="chip" onClick={() => setEditing(selected)}><Pencil size={14} /> Editar</Btn>
             </div>
           }
@@ -1796,6 +1823,20 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
             </div>
           </div>
         </Panel>
+      )}
+
+      {territoryImageDraft && (
+        <MapItemForm
+          key={`territory-image-${territoryImageDraft.id}`}
+          title={`Imagem de ${territoryImageDraft.name}`}
+          saveLabel="Salvar imagem do território"
+          hideName
+          deleteLabel="Remover imagem"
+          initial={{ id: territoryImageDraft.id, name: territoryImageDraft.name, imageData: territoryImageDraft.imageData || "", x: territoryImageDraft.x, y: territoryImageDraft.y, size: territoryImageDraft.imageSize || 96 }}
+          onCancel={() => setTerritoryImageDraft(null)}
+          onSave={(v) => { ctx.saveTerritory({ ...territoryImageDraft, imageData: v.imageData, imageSize: v.size }); setTerritoryImageDraft(null); }}
+          onDelete={territoryImageDraft.imageData ? () => { ctx.saveTerritory({ ...territoryImageDraft, imageData: "", imageSize: 96 }); setTerritoryImageDraft(null); } : undefined}
+        />
       )}
 
       {editing !== null && (
@@ -1841,6 +1882,7 @@ function TerritoryForm({ initial, onSave, onCancel, onDelete }: {
       region, owner, status, priority,
       x: initial?.x ?? 50, y: initial?.y ?? 50,
       defender, notes,
+      imageData: initial?.imageData ?? "", imageSize: initial?.imageSize ?? 96,
     });
   };
 

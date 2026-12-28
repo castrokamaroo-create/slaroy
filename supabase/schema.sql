@@ -132,8 +132,11 @@ create table if not exists public.gw_territories (
   priority int not null default 0,
   x numeric not null default 50, y numeric not null default 50,
   defender text not null default '', notes text not null default '',
+  image_data text not null default '', image_size int not null default 96,
   unique (name, region)
 );
+alter table public.gw_territories add column if not exists image_data text not null default '';
+alter table public.gw_territories add column if not exists image_size int not null default 96;
 create table if not exists public.gw_legions (
   id bigint generated always as identity primary key,
   name text not null, commander text not null default '',
@@ -238,7 +241,7 @@ create or replace view public.gw_public_members as
 create or replace view public.gw_public_legions as
   select id, name, objective, target_territory_id, color from public.gw_legions;
 create or replace view public.gw_public_territories as
-  select id, name, level, region, owner, status, x, y from public.gw_territories;
+  select id, name, level, region, owner, status, x, y, image_data, image_size from public.gw_territories;
 create or replace view public.gw_public_battles as
   select id, title, starts_at, ends_at, target_id, secondary_target_id, meeting_point, status
   from public.gw_battles

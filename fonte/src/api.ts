@@ -61,6 +61,7 @@ export interface Territory {
   id: number; name: string; level: number | null; region: string;
   owner: string; status: "nossa" | "aliada" | "inimiga" | "neutra" | "desconhecida";
   priority: number; x: number; y: number; defender: string; notes: string;
+  imageData: string; imageSize: number;
 }
 export interface Battle {
   id: number; title: string; startsAt: string; endsAt: string;
@@ -287,7 +288,7 @@ function demoState(): State {
     members: [], legions: [],
     territories: (seedTerritories as any[]).map((t, i) => ({
       id: i + 1, name: t.name, level: t.level, region: t.region, owner: "",
-      status: "desconhecida" as const, priority: 0, x: t.x, y: t.y, defender: "", notes: "",
+      status: "desconhecida" as const, priority: 0, x: t.x, y: t.y, defender: "", notes: "", imageData: "", imageSize: 96,
     })),
     battles: [], presence: [], supplies: [], teams: [], teamSlots: [],
     diplomacy: [], checklist: [], mapItems: localMapItems(),
@@ -347,7 +348,7 @@ async function getState(): Promise<State> {
       },
       members: members.map((r: any) => rowToCamel<Member>(r, { pact: "", role: "", availability: "", notes: "" })),
       legions: legions.map((r: any) => rowToCamel<Legion>(r, { commander: "", notes: "" })),
-      territories: territories.map((r: any) => rowToCamel<Territory>(r, { priority: 0, defender: "", notes: "" })),
+      territories: territories.map((r: any) => rowToCamel<Territory>(r, { priority: 0, defender: "", notes: "", imageData: "", imageSize: 96 })),
       battles: battles.map((r: any) => rowToCamel<Battle>(r, { strategy: "", planB: "", result: "", lessons: "" })),
       presence: presence.map((r: any) => rowToCamel<Presence>(r, { functionName: "" })),
       supplies: supplies.map((r: any) => rowToCamel<Supply>(r, { notes: "" })),
@@ -395,7 +396,7 @@ async function getState(): Promise<State> {
     },
     members: members.map((r: any) => rowToCamel<Member>(r, {})),
     legions: legions.map((r: any) => rowToCamel<Legion>(r, {})),
-    territories: territories.map((r: any) => rowToCamel<Territory>(r, {})),
+    territories: territories.map((r: any) => rowToCamel<Territory>(r, { imageData: "", imageSize: 96 })),
     battles: battles.map((r: any) => rowToCamel<Battle>(r, {})),
     presence: presence.map((r: any) => rowToCamel<Presence>(r, {})),
     supplies: supplies.map((r: any) => rowToCamel<Supply>(r, {})),
@@ -450,7 +451,7 @@ export const api = {
   saveLegion: (a: { id?: number; name: string; commander: string; objective: string; targetTerritoryId: number | null; color: string; notes: string }) =>
     saveRow("gw_legions", a),
   deleteLegion: (a: { id: number }) => deleteRow("gw_legions", a.id),
-  saveTerritory: (a: { id?: number; name: string; level: number | null; region: string; owner: string; status: Territory["status"]; priority: number; x: number; y: number; defender: string; notes: string }) =>
+  saveTerritory: (a: { id?: number; name: string; level: number | null; region: string; owner: string; status: Territory["status"]; priority: number; x: number; y: number; defender: string; notes: string; imageData: string; imageSize: number }) =>
     saveRow("gw_territories", a),
   deleteTerritory: (a: { id: number }) => deleteRow("gw_territories", a.id),
   async saveMapItem(a: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) {
