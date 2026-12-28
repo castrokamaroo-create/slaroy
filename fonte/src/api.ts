@@ -94,6 +94,10 @@ export interface Diplomacy {
 export interface ChecklistItem {
   id: number; battleId: number; text: string; done: number; sort: number;
 }
+export interface MapItem {
+  id: number; name: string; imageData: string;
+  x: number; y: number; size: number;
+}
 export interface Faction {
   id: number; slug: string; name: string; god: string; epithet: string;
   color: string; description: string; notes: string; sort: number;
@@ -107,7 +111,7 @@ export interface State {
   members: Member[]; legions: Legion[]; territories: Territory[];
   battles: Battle[]; presence: Presence[]; supplies: Supply[];
   teams: Team[]; teamSlots: TeamSlot[]; diplomacy: Diplomacy[];
-  checklist: ChecklistItem[]; factions: Faction[];
+  checklist: ChecklistItem[]; factions: Faction[]; mapItems: MapItem[];
 }
 
 // ---------- sessão ----------
@@ -255,6 +259,21 @@ async function deleteRow(table: string, id: number): Promise<{ ok: true }> {
   return { ok: true };
 }
 
+// Itens manuais do mapa: Supabase (gw_map_items) quando a tabela
+// existe; senao localStorage deste aparelho (editor funciona ja,
+// antes de rodar o SQL novo). Ids locais sao negativos.
+const MAP_ITEMS_KEY = "guerras-map-items-v1";
+function localMapItems(): MapItem[] {
+  try { return JSON.parse(localStorage.getItem(MAP_ITEMS_KEY) ?? "[]") as MapItem[]; }
+  catch { return []; }
+}
+function storeLocalMapItems(items: MapItem[]) {
+  try { localStorage.setItem(MAP_ITEMS_KEY, JSON.stringify(items)); } catch { /* sem storage */ }
+}
+function mergeMapItems(remote: MapItem[]): MapItem[] {
+  return [...remote, ...localMapItems().filter((i) => i.id < 0)];
+}
+
 // ---------- estado ----------
 function demoState(): State {
   return {
@@ -271,7 +290,7 @@ function demoState(): State {
       status: "desconhecida" as const, priority: 0, x: t.x, y: t.y, defender: "", notes: "",
     })),
     battles: [], presence: [], supplies: [], teams: [], teamSlots: [],
-    diplomacy: [], checklist: [],
+    diplomacy: [], checklist: [], mapItems: localMapItems(),
     factions: (seedFactions as any[]).map((f, i) => ({
       id: i + 1, slug: f.slug, name: f.name, god: f.god, epithet: "",
       color: f.color, description: "", notes: "", sort: f.sort,
@@ -304,7 +323,7 @@ async function getState(): Promise<State> {
 
   if (!isGuerra) {
     // Público: só as views com lista branca (o resto nem sai do banco).
-    const [settings, members, legions, territories, battles, presence, supplies, teams, factions] =
+    const [settings, members, legions, territories, battles, presence, supplies, teams, factions, mapItems] =
       await Promise.all([
         safeRows(rest("gw_public_settings", { query: "select=*" })),
         safeRows(rest("gw_public_members", { query: "select=*&order=name.asc" })),
@@ -315,6 +334,7 @@ async function getState(): Promise<State> {
         safeRows(rest("gw_public_supplies", { query: "select=*&order=name.asc" })),
         safeRows(rest("gw_public_teams", { query: "select=*&order=name.asc" })),
         safeRows(rest("gw_public_factions", { query: "select=*&order=sort.asc" })),
+        safeRows(rest("gw_public_map_items", { query: "select=*&order=id.asc" })),
       ]);
     const s = settings?.[0] ?? {};
     return {
@@ -334,10 +354,11 @@ async function getState(): Promise<State> {
       teams: teams.map((r: any) => rowToCamel<Team>(r, { notes: "" })),
       teamSlots: [], diplomacy: [], checklist: [],
       factions: factions.map((r: any) => rowToCamel<Faction>(r, { epithet: "", description: "", notes: "" })),
+      mapItems: mergeMapItems((mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", imageData: "", size: 64 }))),
     };
   }
 
-  const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles] =
+  const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles, mapItems] =
     await Promise.all([
       safeRows(rest("gw_settings", { query: "id=eq.1&select=*" })),
       safeRows(rest("gw_members", { query: "select=*&order=name.asc" })),
@@ -352,6 +373,7 @@ async function getState(): Promise<State> {
       safeRows(rest("gw_checklist_items", { query: "select=*&order=sort.asc,id.asc" })),
       safeRows(rest("gw_factions", { query: "select=*&order=sort.asc,name.asc" })),
       safeRows(rest("profiles", { query: "select=*&order=created_at.asc" })),
+      safeRows(rest("gw_map_items", { query: "select=*&order=id.asc" })),
     ]);
   const s = settings?.[0] ?? {};
   return {
@@ -382,6 +404,7 @@ async function getState(): Promise<State> {
     diplomacy: diplomacy.map((r: any) => rowToCamel<Diplomacy>(r, {})),
     checklist: checklist.map((r: any) => rowToCamel<ChecklistItem>(r, {})),
     factions: factions.map((r: any) => rowToCamel<Faction>(r, {})),
+    mapItems: mergeMapItems((mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", imageData: "", size: 64 }))),
   };
 }
 
@@ -430,6 +453,27 @@ export const api = {
   saveTerritory: (a: { id?: number; name: string; level: number | null; region: string; owner: string; status: Territory["status"]; priority: number; x: number; y: number; defender: string; notes: string }) =>
     saveRow("gw_territories", a),
   deleteTerritory: (a: { id: number }) => deleteRow("gw_territories", a.id),
+  async saveMapItem(a: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) {
+    if (SUPABASE_CONFIGURED && (!a.id || a.id > 0)) {
+      try { return await saveRow("gw_map_items", a); }
+      catch { /* tabela ainda nao criada: cai para local */ }
+    }
+    const items = localMapItems();
+    if (a.id && a.id < 0) {
+      storeLocalMapItems(items.map((i) => (i.id === a.id ? { ...a, id: a.id } : i)));
+      return { id: a.id };
+    }
+    const id = Math.min(0, ...items.map((i) => i.id)) - 1;
+    storeLocalMapItems([...items, { ...a, id }]);
+    return { id };
+  },
+  async deleteMapItem(a: { id: number }) {
+    if (a.id < 0 || !SUPABASE_CONFIGURED) {
+      storeLocalMapItems(localMapItems().filter((i) => i.id !== a.id));
+      return { ok: true as const };
+    }
+    return deleteRow("gw_map_items", a.id);
+  },
   saveBattle: (a: { id?: number; title: string; startsAt: string; endsAt: string; targetId: number | null; secondaryTargetId: number | null; meetingPoint: string; strategy: string; planB: string; status: Battle["status"]; result: string; lessons: string }) =>
     saveRow("gw_battles", a),
   deleteBattle: (a: { id: number }) => deleteRow("gw_battles", a.id),

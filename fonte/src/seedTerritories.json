@@ -1,610 +1,602 @@
 [
- {
-  "name": "Terra da Gênese (Muspelheim)",
-  "level": 1,
-  "region": "Muspelheim",
-  "x": 13.0,
-  "y": 30.0,
-  "notes": ""
- },
- {
-  "name": "Fronteira de Muspelheim",
-  "level": 1,
-  "region": "Muspelheim",
-  "x": 18.0,
-  "y": 21.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Planícies Muspelheim",
-  "level": 2,
-  "region": "Muspelheim",
-  "x": 21.0,
-  "y": 28.0,
-  "notes": ""
- },
- {
-  "name": "Cânion Muspelheim",
-  "level": 2,
-  "region": "Muspelheim",
-  "x": 15.0,
-  "y": 42.0,
-  "notes": ""
- },
- {
-  "name": "Muspelheim Oriental",
-  "level": 3,
-  "region": "Muspelheim",
-  "x": 29.0,
-  "y": 30.0,
-  "notes": ""
- },
- {
-  "name": "Floresta Muspelheim",
-  "level": 3,
-  "region": "Muspelheim",
-  "x": 19.0,
-  "y": 48.0,
-  "notes": ""
- },
- {
-  "name": "Ruínas de Geffen",
-  "level": 4,
-  "region": "Muspelheim",
-  "x": 25.0,
-  "y": 40.0,
-  "notes": ""
- },
- {
-  "name": "Geffen",
-  "level": 4,
-  "region": "Muspelheim",
-  "x": 31.0,
-  "y": 48.0,
-  "notes": ""
- },
- {
-  "name": "Terra da Gênese (Niflheim)",
-  "level": 1,
-  "region": "Niflheim",
-  "x": 54.0,
-  "y": 8.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Fronteira de Niflheim",
-  "level": 1,
-  "region": "Niflheim",
-  "x": 46.0,
-  "y": 13.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Planícies Niflheim",
-  "level": 2,
-  "region": "Niflheim",
-  "x": 59.0,
-  "y": 13.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Cânion Niflheim",
-  "level": 2,
-  "region": "Niflheim",
-  "x": 64.0,
-  "y": 19.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Niflheim Oeste",
-  "level": 3,
-  "region": "Niflheim",
-  "x": 44.0,
-  "y": 22.0,
-  "notes": ""
- },
- {
-  "name": "Floresta Niflheim",
-  "level": 3,
-  "region": "Niflheim",
-  "x": 61.0,
-  "y": 26.0,
-  "notes": ""
- },
- {
-  "name": "Ruínas de Al De Baran",
-  "level": 4,
-  "region": "Niflheim",
-  "x": 52.0,
-  "y": 19.0,
-  "notes": ""
- },
- {
-  "name": "Al De Baran",
-  "level": 4,
-  "region": "Niflheim",
-  "x": 50.0,
-  "y": 30.0,
-  "notes": ""
- },
- {
-  "name": "Terra da Gênese (Helheim)",
-  "level": 1,
-  "region": "Helheim",
-  "x": 80.0,
-  "y": 22.0,
-  "notes": ""
- },
- {
-  "name": "Fronteira de Helheim",
-  "level": 1,
-  "region": "Helheim",
-  "x": 72.0,
-  "y": 28.0,
-  "notes": ""
- },
- {
-  "name": "Floresta de Helheim",
-  "level": 1,
-  "region": "Helheim",
-  "x": 82.0,
-  "y": 44.0,
-  "notes": ""
- },
- {
-  "name": "Planícies de Helheim",
-  "level": 2,
-  "region": "Helheim",
-  "x": 76.0,
-  "y": 37.0,
-  "notes": ""
- },
- {
-  "name": "Cânion Helheim",
-  "level": 2,
-  "region": "Helheim",
-  "x": 78.0,
-  "y": 52.0,
-  "notes": ""
- },
- {
-  "name": "Helheim Ocidental",
-  "level": 3,
-  "region": "Helheim",
-  "x": 68.0,
-  "y": 35.0,
-  "notes": ""
- },
- {
-  "name": "Helheim do Sul",
-  "level": 3,
-  "region": "Helheim",
-  "x": 72.0,
-  "y": 57.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Ruínas de Alberta",
-  "level": 4,
-  "region": "Helheim",
-  "x": 71.0,
-  "y": 46.0,
-  "notes": ""
- },
- {
-  "name": "Alberta",
-  "level": 4,
-  "region": "Helheim",
-  "x": 66.0,
-  "y": 54.0,
-  "notes": ""
- },
- {
-  "name": "Terra da Gênese (Asgard)",
-  "level": 1,
-  "region": "Asgard",
-  "x": 17.0,
-  "y": 57.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Fronteira de Asgard",
-  "level": 1,
-  "region": "Asgard",
-  "x": 24.0,
-  "y": 53.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Floresta de Asgard",
-  "level": 1,
-  "region": "Asgard",
-  "x": 16.0,
-  "y": 69.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Planícies de Asgard",
-  "level": 1,
-  "region": "Asgard",
-  "x": 22.0,
-  "y": 63.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Cânion Asgard",
-  "level": 1,
-  "region": "Asgard",
-  "x": 20.0,
-  "y": 78.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Asgard do Norte",
-  "level": 3,
-  "region": "Asgard",
-  "x": 27.0,
-  "y": 57.0,
-  "notes": ""
- },
- {
-  "name": "Asgard Oriental",
-  "level": 3,
-  "region": "Asgard",
-  "x": 30.0,
-  "y": 67.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Ruínas de Glast Heim",
-  "level": 4,
-  "region": "Asgard",
-  "x": 17.0,
-  "y": 85.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Glast Heim",
-  "level": 4,
-  "region": "Asgard",
-  "x": 26.0,
-  "y": 75.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Terra da Gênese (Vanaheim)",
-  "level": 1,
-  "region": "Vanaheim",
-  "x": 34.0,
-  "y": 92.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Fronteira de Vanaheim",
-  "level": 1,
-  "region": "Vanaheim",
-  "x": 45.0,
-  "y": 92.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Floresta de Vanaheim",
-  "level": 1,
-  "region": "Vanaheim",
-  "x": 32.0,
-  "y": 84.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Planícies de Vanaheim",
-  "level": 2,
-  "region": "Vanaheim",
-  "x": 40.0,
-  "y": 86.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Cânion Vanaheim",
-  "level": 2,
-  "region": "Vanaheim",
-  "x": 48.0,
-  "y": 88.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Vanaheim do Sul",
-  "level": 3,
-  "region": "Vanaheim",
-  "x": 42.0,
-  "y": 96.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Ruínas de Morroc",
-  "level": 3,
-  "region": "Vanaheim",
-  "x": 38.0,
-  "y": 77.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Morroc",
-  "level": 4,
-  "region": "Vanaheim",
-  "x": 46.0,
-  "y": 80.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Terra da Gênese (Alfheim)",
-  "level": 1,
-  "region": "Alfheim",
-  "x": 77.0,
-  "y": 88.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Fronteira de Alfheim",
-  "level": 1,
-  "region": "Alfheim",
-  "x": 70.0,
-  "y": 81.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Floresta Alfheim",
-  "level": 1,
-  "region": "Alfheim",
-  "x": 68.0,
-  "y": 69.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Planícies Alfheim",
-  "level": 2,
-  "region": "Alfheim",
-  "x": 75.0,
-  "y": 75.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Cânion Alfheim",
-  "level": 1,
-  "region": "Alfheim",
-  "x": 81.0,
-  "y": 69.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Alfheim do Norte",
-  "level": 3,
-  "region": "Alfheim",
-  "x": 63.0,
-  "y": 61.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Alfheim Ocidental",
-  "level": 3,
-  "region": "Alfheim",
-  "x": 59.0,
-  "y": 76.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Ruínas de Payon",
-  "level": 4,
-  "region": "Alfheim",
-  "x": 83.0,
-  "y": 80.0,
-  "notes": "A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente."
- },
- {
-  "name": "Payon",
-  "level": 4,
-  "region": "Alfheim",
-  "x": 72.0,
-  "y": 67.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Floresta dos Goblins",
-  "level": 3,
-  "region": "Recursos",
-  "x": 34.0,
-  "y": 41.0,
-  "notes": ""
- },
- {
-  "name": "Floresta Kordt",
-  "level": 3,
-  "region": "Recursos",
-  "x": 28.0,
-  "y": 55.0,
-  "notes": ""
- },
- {
-  "name": "Floresta de Labirinto",
-  "level": 3,
-  "region": "Recursos",
-  "x": 40.0,
-  "y": 57.0,
-  "notes": ""
- },
- {
-  "name": "Montanhas Mjolnir",
-  "level": 3,
-  "region": "Recursos",
-  "x": 56.0,
-  "y": 41.0,
-  "notes": ""
- },
- {
-  "name": "Portão Oeste",
-  "level": 3,
-  "region": "Recursos",
-  "x": 58.0,
-  "y": 53.0,
-  "notes": ""
- },
- {
-  "name": "Portão Sul",
-  "level": 3,
-  "region": "Recursos",
-  "x": 50.0,
-  "y": 66.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Templo Subaquático",
-  "level": 3,
-  "region": "Recursos",
-  "x": 58.0,
-  "y": 33.0,
-  "notes": ""
- },
- {
-  "name": "Navio do Tesouro",
-  "level": 3,
-  "region": "Recursos",
-  "x": 42.0,
-  "y": 35.0,
-  "notes": ""
- },
- {
-  "name": "Caverna Subaquática",
-  "level": 3,
-  "region": "Recursos",
-  "x": 62.0,
-  "y": 45.0,
-  "notes": ""
- },
- {
-  "name": "Ilha Byalan",
-  "level": 3,
-  "region": "Recursos",
-  "x": 60.0,
-  "y": 62.0,
-  "notes": ""
- },
- {
-  "name": "Ilha Izlude",
-  "level": 3,
-  "region": "Recursos",
-  "x": 54.0,
-  "y": 60.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Vila dos Orcs",
-  "level": 3,
-  "region": "Recursos",
-  "x": 33.0,
-  "y": 65.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Masmorra dos Orcs",
-  "level": 3,
-  "region": "Recursos",
-  "x": 37.0,
-  "y": 71.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Pirâmide 1F",
-  "level": 3,
-  "region": "Recursos",
-  "x": 41.0,
-  "y": 73.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Deserto de Sograt",
-  "level": 3,
-  "region": "Recursos",
-  "x": 50.0,
-  "y": 74.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Payon Leste",
-  "level": 3,
-  "region": "Recursos",
-  "x": 67.0,
-  "y": 60.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Payon Sul",
-  "level": 3,
-  "region": "Recursos",
-  "x": 64.0,
-  "y": 73.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Payon Oeste",
-  "level": 3,
-  "region": "Recursos",
-  "x": 57.0,
-  "y": 69.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Issgard",
-  "level": 4,
-  "region": "Núcleo",
-  "x": 43.0,
-  "y": 50.0,
-  "notes": ""
- },
- {
-  "name": "Prontera",
-  "level": 4,
-  "region": "Núcleo",
-  "x": 54.0,
-  "y": 51.0,
-  "notes": ""
- },
- {
-  "name": "Eclage",
-  "level": 4,
-  "region": "Núcleo",
-  "x": 48.0,
-  "y": 57.0,
-  "notes": "Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada."
- },
- {
-  "name": "Trono do Esplendor",
-  "level": 5,
-  "region": "Núcleo",
-  "x": 48.0,
-  "y": 45.0,
-  "notes": ""
- },
- {
-  "name": "Muspelheim Oeste",
-  "level": 1,
-  "region": "Muspelheim",
-  "x": 11.0,
-  "y": 37.0,
-  "notes": ""
- },
- {
-  "name": "Niflheim Leste",
-  "level": 1,
-  "region": "Niflheim",
-  "x": 70.0,
-  "y": 15.0,
-  "notes": ""
- },
- {
-  "name": "Vanaheim Oeste",
-  "level": 3,
-  "region": "Vanaheim",
-  "x": 36.0,
-  "y": 82.0,
-  "notes": ""
- }
+  {
+    "name": "Terra da Gênese (Muspelheim)",
+    "level": 1,
+    "region": "Muspelheim",
+    "x": 21.5,
+    "y": 25.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Fronteira de Muspelheim",
+    "level": 1,
+    "region": "Muspelheim",
+    "x": 35.3,
+    "y": 15.3,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Planícies Muspelheim",
+    "level": 2,
+    "region": "Muspelheim",
+    "x": 31.2,
+    "y": 23.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Cânion Muspelheim",
+    "level": 2,
+    "region": "Muspelheim",
+    "x": 23.2,
+    "y": 34.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Muspelheim Oriental",
+    "level": 3,
+    "region": "Muspelheim",
+    "x": 37.7,
+    "y": 24.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta Muspelheim",
+    "level": 3,
+    "region": "Muspelheim",
+    "x": 23.1,
+    "y": 40.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ruínas de Geffen",
+    "level": 4,
+    "region": "Muspelheim",
+    "x": 29.6,
+    "y": 32.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Geffen",
+    "level": 4,
+    "region": "Muspelheim",
+    "x": 40.8,
+    "y": 43.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Terra da Gênese (Niflheim)",
+    "level": 1,
+    "region": "Niflheim",
+    "x": 57.9,
+    "y": 4.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Fronteira de Niflheim",
+    "level": 1,
+    "region": "Niflheim",
+    "x": 52.5,
+    "y": 11.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Planícies Niflheim",
+    "level": 2,
+    "region": "Niflheim",
+    "x": 67.6,
+    "y": 10.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Cânion Niflheim",
+    "level": 2,
+    "region": "Niflheim",
+    "x": 60.3,
+    "y": 11.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Niflheim Oeste",
+    "level": 3,
+    "region": "Niflheim",
+    "x": 46.1,
+    "y": 20.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta Niflheim",
+    "level": 3,
+    "region": "Niflheim",
+    "x": 64.8,
+    "y": 18.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ruínas de Al De Baran",
+    "level": 4,
+    "region": "Niflheim",
+    "x": 56.7,
+    "y": 19.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Terra da Gênese (Helheim)",
+    "level": 1,
+    "region": "Helheim",
+    "x": 84.0,
+    "y": 20.9,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Fronteira de Helheim",
+    "level": 1,
+    "region": "Helheim",
+    "x": 74.9,
+    "y": 22.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta de Helheim",
+    "level": 1,
+    "region": "Helheim",
+    "x": 84.5,
+    "y": 35.2,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Planícies de Helheim",
+    "level": 2,
+    "region": "Helheim",
+    "x": 80.6,
+    "y": 30.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Cânion Helheim",
+    "level": 2,
+    "region": "Helheim",
+    "x": 81.4,
+    "y": 42.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Helheim Ocidental",
+    "level": 3,
+    "region": "Helheim",
+    "x": 69.2,
+    "y": 28.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Helheim Sul",
+    "level": 3,
+    "region": "Helheim",
+    "x": 79.2,
+    "y": 49.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ruínas de Alberta",
+    "level": 4,
+    "region": "Helheim",
+    "x": 74.3,
+    "y": 36.9,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Alberta",
+    "level": 4,
+    "region": "Helheim",
+    "x": 64.1,
+    "y": 43.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Terra da Gênese (Asgard)",
+    "level": 1,
+    "region": "Asgard",
+    "x": 24.7,
+    "y": 78.9,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Fronteira de Asgard",
+    "level": 1,
+    "region": "Asgard",
+    "x": 22.9,
+    "y": 72.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta de Asgard",
+    "level": 2,
+    "region": "Asgard",
+    "x": 27.0,
+    "y": 65.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Planícies de Asgard",
+    "level": 2,
+    "region": "Asgard",
+    "x": 31.0,
+    "y": 70.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Cânion Asgard",
+    "level": 1,
+    "region": "Asgard",
+    "x": 31.2,
+    "y": 78.0,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Asgard do Norte",
+    "level": 3,
+    "region": "Asgard",
+    "x": 24.8,
+    "y": 52.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Asgard Oriental",
+    "level": 3,
+    "region": "Asgard",
+    "x": 35.1,
+    "y": 64.0,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ruínas de Glast Heim",
+    "level": 4,
+    "region": "Asgard",
+    "x": 29.2,
+    "y": 57.2,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Glast Heim",
+    "level": 4,
+    "region": "Asgard",
+    "x": 40.8,
+    "y": 56.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Terra da Gênese (Vanaheim)",
+    "level": 1,
+    "region": "Vanaheim",
+    "x": 42.6,
+    "y": 86.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Fronteira de Vanaheim",
+    "level": 1,
+    "region": "Vanaheim",
+    "x": 34.3,
+    "y": 85.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta de Vanaheim",
+    "level": 2,
+    "region": "Vanaheim",
+    "x": 49.3,
+    "y": 81.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Planícies de Vanaheim",
+    "level": 2,
+    "region": "Vanaheim",
+    "x": 43.3,
+    "y": 80.3,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Desfiladeiro Vanaheim",
+    "level": 1,
+    "region": "Vanaheim",
+    "x": 58.4,
+    "y": 91.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Vanaheim Leste",
+    "level": 3,
+    "region": "Vanaheim",
+    "x": 56.4,
+    "y": 83.0,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ruínas de Morroc",
+    "level": 3,
+    "region": "Vanaheim",
+    "x": 47.4,
+    "y": 74.3,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Morroc",
+    "level": 4,
+    "region": "Vanaheim",
+    "x": 51.0,
+    "y": 66.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Terra da Gênese (Alfheim)",
+    "level": 1,
+    "region": "Alfheim",
+    "x": 79.5,
+    "y": 88.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Fronteiras de Alfheim",
+    "level": 1,
+    "region": "Alfheim",
+    "x": 65.9,
+    "y": 88.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta Alfheim",
+    "level": 2,
+    "region": "Alfheim",
+    "x": 79.1,
+    "y": 74.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Planícies de Alfheim",
+    "level": 2,
+    "region": "Alfheim",
+    "x": 72.4,
+    "y": 81.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Cânion Alfheim",
+    "level": 1,
+    "region": "Alfheim",
+    "x": 84.9,
+    "y": 71.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Alfheim do Norte",
+    "level": 3,
+    "region": "Alfheim",
+    "x": 80.2,
+    "y": 65.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Alfheim Oeste",
+    "level": 3,
+    "region": "Alfheim",
+    "x": 64.5,
+    "y": 77.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ruínas de Payon",
+    "level": 4,
+    "region": "Alfheim",
+    "x": 73.1,
+    "y": 71.9,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Payon",
+    "level": 4,
+    "region": "Alfheim",
+    "x": 65.7,
+    "y": 59.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta dos Goblins",
+    "level": 3,
+    "region": "Recursos",
+    "x": 36.3,
+    "y": 34.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta Kordt",
+    "level": 3,
+    "region": "Recursos",
+    "x": 32.9,
+    "y": 44.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Floresta de Labirinto",
+    "level": 3,
+    "region": "Recursos",
+    "x": 44.4,
+    "y": 48.3,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Montanhas Mjolnir",
+    "level": 3,
+    "region": "Recursos",
+    "x": 49.5,
+    "y": 41.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Portão Oeste",
+    "level": 3,
+    "region": "Recursos",
+    "x": 58.1,
+    "y": 43.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Portão Sul",
+    "level": 3,
+    "region": "Recursos",
+    "x": 55.7,
+    "y": 61.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Templo Subaquático",
+    "level": 3,
+    "region": "Recursos",
+    "x": 54.5,
+    "y": 28.9,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Navio do Tesouro",
+    "level": 3,
+    "region": "Recursos",
+    "x": 46.4,
+    "y": 32.0,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Caverna Subaquática",
+    "level": 3,
+    "region": "Recursos",
+    "x": 64.6,
+    "y": 36.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ilha Byalan",
+    "level": 3,
+    "region": "Recursos",
+    "x": 70.9,
+    "y": 49.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Ilha Izlude",
+    "level": 3,
+    "region": "Recursos",
+    "x": 61.1,
+    "y": 56.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Vila Orc",
+    "level": 3,
+    "region": "Recursos",
+    "x": 36.0,
+    "y": 55.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Masmorra dos Orcs",
+    "level": 3,
+    "region": "Recursos",
+    "x": 43.0,
+    "y": 67.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Pirâmide 1ªA",
+    "level": 3,
+    "region": "Recursos",
+    "x": 45.2,
+    "y": 58.3,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Deserto de Sograt",
+    "level": 3,
+    "region": "Recursos",
+    "x": 55.9,
+    "y": 74.2,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Leste de Payon",
+    "level": 3,
+    "region": "Recursos",
+    "x": 72.8,
+    "y": 58.6,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Sul de Payon",
+    "level": 3,
+    "region": "Recursos",
+    "x": 68.4,
+    "y": 66.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Oeste de Payon",
+    "level": 3,
+    "region": "Recursos",
+    "x": 61.6,
+    "y": 69.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Issgard",
+    "level": 4,
+    "region": "Núcleo",
+    "x": 49.6,
+    "y": 47.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Prontera",
+    "level": 4,
+    "region": "Núcleo",
+    "x": 58.1,
+    "y": 51.1,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Eclage",
+    "level": 4,
+    "region": "Núcleo",
+    "x": 51.4,
+    "y": 56.7,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Trono do Esplendor",
+    "level": 5,
+    "region": "Núcleo",
+    "x": 53.6,
+    "y": 51.2,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Muspelheim Oeste",
+    "level": 1,
+    "region": "Muspelheim",
+    "x": 16.5,
+    "y": 39.4,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Niflheim Leste",
+    "level": 1,
+    "region": "Niflheim",
+    "x": 74.9,
+    "y": 9.8,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Vanaheim Oeste",
+    "level": 3,
+    "region": "Vanaheim",
+    "x": 38.1,
+    "y": 77.5,
+    "notes": "Posição do vídeo do mapa (2026-12-27)."
+  }
 ]

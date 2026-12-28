@@ -40,6 +40,7 @@ type Team = State["teams"][number];
 type TeamSlot = State["teamSlots"][number];
 type Diplomacy = State["diplomacy"][number];
 type Faction = State["factions"][number];
+type MapItem = State["mapItems"][number];
 
 type Tab = "hoje" | "general" | "cadastrados" | "mapa" | "faccoes" | "batalhas" | "cla" | "legioes" | "equipes" | "suprimentos" | "diplomacia" | "historico" | "guia";
 
@@ -138,8 +139,9 @@ function ClassIcon({ className, size = 30 }: { className: string; size?: number 
   );
 }
 
-// Marcador limpo do local (sem imagem pequena do território, a pedido
-// do Kam): losango na cor do estado com o nível dentro.
+// Marcador do territorio: losango limpo com o nivel dentro.
+// Imagens dos locais foram retiradas a pedido do Kam; quem coloca
+// imagem no mapa e ele, manualmente, pelos itens do mapa.
 function TerritoryThumb({ territory, width = 64 }: { territory: Territory; width?: number }) {
   const size = Math.round(width * 0.75);
   return (
@@ -148,7 +150,7 @@ function TerritoryThumb({ territory, width = 64 }: { territory: Territory; width
       className="flex shrink-0 rotate-45 items-center justify-center rounded-[22%] border-2 font-black text-white shadow-md"
       style={{
         width: size * 0.78, height: size * 0.78, margin: size * 0.11,
-        background: STATUS_COLOR[territory.status],
+        background: "#334155",
         borderColor: territory.priority >= 2 ? "#7fe7ff" : "rgba(255,255,255,.85)",
         fontSize: Math.max(11, size * 0.36),
       }}
@@ -328,14 +330,12 @@ function Empty({ text, action }: { text: string; action?: ReactNode }) {
 }
 
 type ThemePref = "claro" | "escuro" | "sistema";
-const THEME_KEY = "guerras-sla-tema";
 
+// A pedido do Kam, o site SEMPRE abre no tema claro — independente
+// do sistema ou de escolha anterior. Trocar no seletor vale só
+// durante a visita; ao reabrir, volta para o claro.
 function initialThemePref(): ThemePref {
-  try {
-    const saved = window.localStorage.getItem(THEME_KEY);
-    if (saved === "claro" || saved === "escuro" || saved === "sistema") return saved;
-  } catch { /* sem armazenamento: segue o sistema */ }
-  return "sistema";
+  return "claro";
 }
 
 function useTheme() {
@@ -354,8 +354,7 @@ function useTheme() {
     document.documentElement.dataset.theme = resolved;
   }, [resolved]);
   const choose = (next: ThemePref) => {
-    setPref(next);
-    try { window.localStorage.setItem(THEME_KEY, next); } catch { /* vale só nesta visita */ }
+    setPref(next); // só nesta visita: reabrir volta para o claro
   };
   return { pref, choose };
 }
@@ -421,6 +420,8 @@ export function App() {
   const deleteLegion = useMutation({ mutationFn: (id: number) => api.deleteLegion({ id }), onSuccess: done("Legião removida."), onError });
   const saveTerritory = useMutation({ mutationFn: (a: Parameters<typeof api.saveTerritory>[0]) => api.saveTerritory(a), onSuccess: done("Território salvo."), onError });
   const deleteTerritory = useMutation({ mutationFn: (id: number) => api.deleteTerritory({ id }), onSuccess: done("Território removido."), onError });
+  const saveMapItem = useMutation({ mutationFn: (a: Parameters<typeof api.saveMapItem>[0]) => api.saveMapItem(a), onSuccess: done("Item do mapa salvo."), onError });
+  const deleteMapItem = useMutation({ mutationFn: (id: number) => api.deleteMapItem({ id }), onSuccess: done("Item do mapa removido."), onError });
   const saveBattle = useMutation({ mutationFn: (a: Parameters<typeof api.saveBattle>[0]) => api.saveBattle(a), onSuccess: done("Batalha salva."), onError });
   const deleteBattle = useMutation({ mutationFn: (id: number) => api.deleteBattle({ id }), onSuccess: done("Batalha removida."), onError });
   const setPresence = useMutation({ mutationFn: (a: Parameters<typeof api.setPresence>[0]) => api.setPresence(a), onSuccess: invalidate, onError });
@@ -517,6 +518,8 @@ export function App() {
     deleteLegion: (id) => deleteLegion.mutate(id),
     saveTerritory: (a) => saveTerritory.mutate(a),
     deleteTerritory: (id) => deleteTerritory.mutate(id),
+    saveMapItem: (a) => saveMapItem.mutate(a),
+    deleteMapItem: (id) => deleteMapItem.mutate(id),
     saveBattle: (a) => saveBattle.mutate(a),
     deleteBattle: (id) => deleteBattle.mutate(id),
     setPresence: (a) => setPresence.mutate(a),
@@ -658,6 +661,8 @@ interface Ctx {
   deleteLegion: (id: number) => void;
   saveTerritory: (a: Parameters<typeof api.saveTerritory>[0]) => void;
   deleteTerritory: (id: number) => void;
+  saveMapItem: (a: Parameters<typeof api.saveMapItem>[0]) => void;
+  deleteMapItem: (id: number) => void;
   saveBattle: (a: Parameters<typeof api.saveBattle>[0]) => void;
   deleteBattle: (id: number) => void;
   setPresence: (a: Parameters<typeof api.setPresence>[0]) => void;
@@ -1229,13 +1234,16 @@ type MapView = ReturnType<typeof useMapView>;
 // pequena do território): losango na cor do estado com o nível
 // dentro; borda de gelo = alvo prioritário, borda branca =
 // selecionado. Mesmo comportamento na aba Mapa e na tela Hoje.
-function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace }: {
+function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], selectedItemId = null, onSelectItem }: {
   territories: Territory[];
   selectedId: number | null;
   onSelect: (t: Territory) => void;
   map: MapView;
   placing?: boolean;
   onPlace?: (x: number, y: number) => void;
+  items?: MapItem[];
+  selectedItemId?: number | null;
+  onSelectItem?: (item: MapItem) => void;
 }) {
   const { view, viewportRef, dragState, zoomAt, resetView } = map;
   const pinWidth = Math.max(18, Math.min(28, 28 / Math.pow(view.scale, 0.65)));
@@ -1282,7 +1290,8 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                 className="absolute -translate-x-1/2 -translate-y-1/2 !min-h-0 p-0"
                 style={{
                   left: `${t.x}%`, top: `${t.y}%`,
-                  width: pinWidth, height: pinWidth,
+                  width: pinWidth,
+                  height: pinWidth,
                   zIndex: selected ? 30 : t.priority >= 2 ? 20 : 10,
                 }}
               >
@@ -1290,20 +1299,21 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                   aria-hidden
                   className="flex h-full w-full rotate-45 items-center justify-center rounded-[24%] font-black text-white shadow-md"
                   style={{
-                    background: STATUS_COLOR[t.status],
+                    background: "#334155",
                     border: selected ? "3px solid #fff" : t.priority >= 2 ? "3px solid #7fe7ff" : "2px solid rgba(255,255,255,.9)",
                     fontSize: Math.max(9, pinWidth * 0.42),
                   }}
                 >
                   <span className="-rotate-45">{t.level ?? "?"}</span>
                 </span>
+
                 {t.priority >= 2 && (
                   <span aria-hidden className="absolute -right-2 -top-2.5 drop-shadow" style={{ fontSize: Math.max(10, pinWidth * 0.5) }}>🎯</span>
                 )}
                 {view.scale >= 1.7 && (
                   <span
-                    className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/70 px-1 py-px font-semibold text-white"
-                    style={{ fontSize: 11 / view.scale }}
+                    className="pointer-events-none absolute left-1/2 top-full mt-0.5 w-max -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-1 py-px text-center font-semibold leading-tight text-white"
+                    style={{ fontSize: 9 / view.scale }}
                   >
                     {t.name}
                   </span>
@@ -1311,6 +1321,31 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
               </button>
             );
           })}
+          {items.map((item) => (
+            <button
+              key={`item-${item.id}`}
+              type="button"
+              aria-label={item.name || "Item do mapa"}
+              title={item.name || undefined}
+              onClick={(e) => { e.stopPropagation(); if (!dragState.current.moved) onSelectItem?.(item); }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 !min-h-0 p-0"
+              style={{ left: `${item.x}%`, top: `${item.y}%`, width: item.size / view.scale, zIndex: selectedItemId === item.id ? 40 : 25 }}
+            >
+              {item.imageData ? (
+                <img src={item.imageData} alt="" draggable={false} className="block h-auto w-full"
+                  style={{ outline: selectedItemId === item.id ? "2px dashed #fff" : undefined, outlineOffset: 2 }} />
+              ) : (
+                <span aria-hidden className="mx-auto block rotate-45 rounded-[24%] bg-[#334155] shadow-md"
+                  style={{ width: pinWidth, height: pinWidth, border: selectedItemId === item.id ? "3px solid #fff" : "2px solid rgba(255,255,255,.9)" }} />
+              )}
+              {item.name && (
+                <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 w-max -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-1 py-px text-center font-semibold leading-tight text-white"
+                  style={{ fontSize: 9 / view.scale }}>
+                  {item.name}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
       </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1.5">
@@ -1348,6 +1383,7 @@ function MapaHoje({ ctx }: { ctx: Ctx }) {
             selectedId={selectedId}
             onSelect={(t) => setSelectedId(t.id)}
             map={map}
+            items={data.mapItems}
           />
           {selected ? (
             <div className="flex flex-wrap items-center gap-3">
@@ -1369,12 +1405,83 @@ function MapaHoje({ ctx }: { ctx: Ctx }) {
             </div>
           ) : (
             <p className="text-[13px] text-[var(--dim)]">
-              Cada pin é um marcador limpo: losango na cor do estado (nossa, aliada, inimiga, neutra ou a confirmar) com o nível dentro.
+              Losango neutro com o nível dentro; imagens no mapa só as colocadas manualmente pela liderança.
               Toca num local para ver os detalhes, arrasta para navegar e usa a lupa (+/−) para dar zoom.
             </p>
           )}
         </div>
       )}
+    </Panel>
+  );
+}
+
+// Item manual do mapa (editor do cargo Guerra): o Kam clica onde
+// quer, escolhe o PNG, nome e tamanho, e salva. PNG e reduzido no
+// navegador p/ no maximo 512px (transparencia mantida) p/ caber no
+// Supabase/localStorage sem pesar.
+function MapItemForm({ initial, onSave, onCancel, onDelete, onMove }: {
+  initial: { id?: number; name: string; imageData: string; x: number; y: number; size: number };
+  onSave: (v: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+  onMove: () => void;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [imageData, setImageData] = useState(initial.imageData);
+  const [size, setSize] = useState(initial.size);
+  const [error, setError] = useState("");
+
+  const pickFile = (file: File | undefined) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 512 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      setImageData(canvas.toDataURL("image/png"));
+      setError("");
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); setError("Não deu para ler essa imagem."); };
+    img.src = url;
+  };
+
+  return (
+    <Panel title={initial.id ? "Editar item do mapa" : "Novo item do mapa"}>
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ ...(initial.id ? { id: initial.id } : {}), name: name.trim(), imageData, x: initial.x, y: initial.y, size });
+        }}
+      >
+        <Field label="Nome (aparece embaixo, caixa preta)">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" />
+        </Field>
+        <Field label="Imagem PNG (transparente)">
+          <input type="file" accept="image/png,image/webp,image/jpeg" aria-label="Escolher PNG do item"
+            onChange={(e) => pickFile(e.target.files?.[0])} />
+        </Field>
+        <Field label={`Tamanho: ${size}px`}>
+          <input type="range" min={24} max={180} step={2} value={size} aria-label="Tamanho do item"
+            onChange={(e) => setSize(Number(e.target.value))} />
+        </Field>
+        <div className="flex items-end gap-3">
+          {imageData
+            ? <img src={imageData} alt="" style={{ width: size }} className="max-h-28 object-contain" />
+            : <p className="text-sm text-[var(--dim)]">Sem imagem: vira losango.</p>}
+        </div>
+        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Btn variant="primary" type="submit"><Check size={16} /> Salvar item</Btn>
+          <Btn onClick={onMove}><Crosshair size={15} /> Mover no mapa</Btn>
+          <Btn onClick={onCancel}>Cancelar</Btn>
+          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Remover item</Btn>}
+        </div>
+      </form>
     </Panel>
   );
 }
@@ -1397,6 +1504,8 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [editing, setEditing] = useState<Territory | "new" | null>(null);
   const [placing, setPlacing] = useState(false);
+  const [itemPlacing, setItemPlacing] = useState<"new" | "move" | null>(null);
+  const [itemDraft, setItemDraft] = useState<{ id?: number; name: string; imageData: string; x: number; y: number; size: number } | null>(null);
   const [search, setSearch] = useState("");
   const selected = data.territories.find((t) => t.id === selectedId) ?? null;
   const visible = data.territories.filter((t) =>
@@ -1418,7 +1527,10 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
         ].map(([id, label]) => (
           <Btn key={id} variant={filter === id ? "chipOn" : "chip"} onClick={() => setFilter(id ?? "todas")}>{label}</Btn>
         ))}
-        <div className="ml-auto">
+        <div className="ml-auto flex gap-2">
+          <Btn variant={itemPlacing === "new" ? "chipOn" : "chip"} onClick={() => { setItemPlacing(itemPlacing === "new" ? null : "new"); setPlacing(false); }}>
+            <Plus size={16} /> Adicionar item ao mapa
+          </Btn>
           <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Território</Btn>
         </div>
       </div>
@@ -1435,8 +1547,21 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
           selectedId={selectedId}
           onSelect={(t) => setSelectedId(t.id)}
           map={map}
-          placing={placing}
+          placing={placing || itemPlacing !== null}
+          items={data.mapItems}
+          selectedItemId={itemDraft?.id ?? null}
+          onSelectItem={(item) => { setItemDraft({ ...item }); setItemPlacing(null); }}
           onPlace={(x, y) => {
+            if (itemPlacing === "new") {
+              setItemDraft({ name: "", imageData: "", x, y, size: 72 });
+              setItemPlacing(null);
+              return;
+            }
+            if (itemPlacing === "move" && itemDraft) {
+              setItemDraft({ ...itemDraft, x, y });
+              setItemPlacing(null);
+              return;
+            }
             if (!selected) return;
             ctx.saveTerritory({ ...selected, x, y });
             setPlacing(false);
@@ -1444,12 +1569,24 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
         />
       )}
       {placing && <p className="text-sm text-[var(--accent)]">Toca no mapa onde fica {selected?.name} para mover o pin.</p>}
+      {itemPlacing === "new" && <p className="text-sm text-[var(--accent)]">Toca no mapa onde o item vai ficar.</p>}
+      {itemPlacing === "move" && <p className="text-sm text-[var(--accent)]">Toca no mapa para onde o item vai.</p>}
+      {itemDraft && (
+        <MapItemForm
+          key={`${itemDraft.id ?? "new"}-${itemDraft.x}-${itemDraft.y}`}
+          initial={itemDraft}
+          onCancel={() => setItemDraft(null)}
+          onMove={() => setItemPlacing("move")}
+          onSave={(v) => { ctx.saveMapItem(v); setItemDraft(null); }}
+          onDelete={itemDraft.id ? () => { ctx.deleteMapItem(itemDraft.id!); setItemDraft(null); } : undefined}
+        />
+      )}
       <p className="text-[13px] text-[var(--dim)]">
         Mapa base dos 6 reinos com {data.territories.length} territórios cadastrados
-        {data.territories.length < 76
-          ? ` — o jogo tem 76 cidades e 30 passagens, então ainda faltam ${76 - data.territories.length} sem nome confirmado; quando confirmar uma no jogo, cadastra pelo botão “Território”.`
-          : " — as 76 cidades do jogo (mais as 30 passagens entre elas)."}
-        {" "}Cada pin é um marcador limpo, sem imagem do local: losango na cor do estado com o nível dentro,
+        {data.territories.length < 75
+          ? ` — o jogo tem 75 cidades e 30 passagens, então ainda faltam ${75 - data.territories.length} sem nome confirmado; quando confirmar uma no jogo, cadastra pelo botão “Território”.`
+          : " — as 75 cidades do jogo (mais as 30 passagens entre elas)."}
+        {" "}Losango neutro com o nível dentro; imagens só as que você colocar com “Adicionar item”,
         borda de gelo brilhante = alvo prioritário. Posições são aproximadas —
         seleciona uma cidade e usa “Mover pin” para ajustar.
         Nomes com observação “a confirmar” foram estimados pela simetria dos reinos ou traduzidos do mapa em inglês; confere no jogo e edita.

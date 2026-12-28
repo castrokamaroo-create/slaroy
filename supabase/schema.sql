@@ -203,13 +203,23 @@ create table if not exists public.gw_checklist_items (
   text text not null, done int not null default 0, sort int not null default 0
 );
 
+-- Itens manuais do mapa (editor Guerra: adicionar/mover/remover,
+-- PNG escolhido pelo Kam em data URL, nome, tamanho). Publico le
+-- pela view; escrita so Guerra (RLS abaixo).
+create table if not exists public.gw_map_items (
+  id bigint generated always as identity primary key,
+  name text not null default '', image_data text not null default '',
+  x numeric not null default 50, y numeric not null default 50,
+  size int not null default 72
+);
+
 -- RLS: tabelas gw_* so para cargo Guerra (leitura e escrita)
 do $$
 declare t text;
 begin
   foreach t in array array['gw_settings','gw_factions','gw_territories','gw_legions',
     'gw_members','gw_battles','gw_presence','gw_supplies','gw_teams',
-    'gw_team_slots','gw_diplomacy','gw_checklist_items']
+    'gw_team_slots','gw_diplomacy','gw_checklist_items','gw_map_items']
   loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists %I on public.%I', t||'_guerra_all', t);
@@ -244,13 +254,15 @@ create or replace view public.gw_public_supplies as
   from public.gw_supplies;
 create or replace view public.gw_public_teams as
   select id, name, objective, target_territory_id, color from public.gw_teams;
+create or replace view public.gw_public_map_items as
+  select id, name, image_data, x, y, size from public.gw_map_items;
 create or replace view public.gw_public_factions as
   select id, slug, name, god, color, sort from public.gw_factions;
 grant select on public.gw_public_settings, public.gw_public_members,
   public.gw_public_legions, public.gw_public_territories,
   public.gw_public_battles, public.gw_public_presence,
   public.gw_public_supplies, public.gw_public_teams,
-  public.gw_public_factions to anon, authenticated;
+  public.gw_public_factions, public.gw_public_map_items to anon, authenticated;
 
 -- GRANTs das tabelas base: RLS sozinha nao basta, sem privilegio o
 -- PostgREST devolve 42501 ate para admin e a Home nao carrega logado.
@@ -261,7 +273,8 @@ grant select, insert, update, delete on
   public.gw_settings, public.gw_factions, public.gw_territories,
   public.gw_legions, public.gw_members, public.gw_battles,
   public.gw_presence, public.gw_supplies, public.gw_teams,
-  public.gw_team_slots, public.gw_diplomacy, public.gw_checklist_items
+  public.gw_team_slots, public.gw_diplomacy, public.gw_checklist_items,
+  public.gw_map_items
   to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
@@ -284,83 +297,96 @@ Neste reino, o vento empresta asas, a maré engole os inimigos e a chuva cura to
 insert into public.gw_factions (slug,name,god,epithet,color,description,sort) values ('alfheim','Alfheim','Fafnir','Sabedoria/Patrimônio','#57ab5a','Todos os que trilharem o caminho de Fafnir serão contados entre os Escolhidos de Alfheim.
 Os elfos se destacam ainda mais em acumulação e coordenação, sustentando a batalha através da abundância e reunindo as forças em uma só no momento decisivo.',6) on conflict (slug) do update set name=excluded.name,god=excluded.god,epithet=excluded.epithet,color=excluded.color,description=excluded.description,sort=excluded.sort;
 
--- ===== Seed: 76 territorios (posicoes do mapa base; preserva marcacoes) =====
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Muspelheim)',1,'Muspelheim',13.0,30.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Muspelheim',1,'Muspelheim',18.0,21.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies Muspelheim',2,'Muspelheim',21.0,28.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Muspelheim',2,'Muspelheim',15.0,42.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Muspelheim Oriental',3,'Muspelheim',29.0,30.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Muspelheim',3,'Muspelheim',19.0,48.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Geffen',4,'Muspelheim',25.0,40.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Geffen',4,'Muspelheim',31.0,48.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Niflheim)',1,'Niflheim',54.0,8.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Niflheim',1,'Niflheim',46.0,13.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies Niflheim',2,'Niflheim',59.0,13.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Niflheim',2,'Niflheim',64.0,19.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Niflheim Oeste',3,'Niflheim',44.0,22.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Niflheim',3,'Niflheim',61.0,26.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Al De Baran',4,'Niflheim',52.0,19.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Al De Baran',4,'Niflheim',50.0,30.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Helheim)',1,'Helheim',80.0,22.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Helheim',1,'Helheim',72.0,28.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Helheim',1,'Helheim',82.0,44.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Helheim',2,'Helheim',76.0,37.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Helheim',2,'Helheim',78.0,52.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Helheim Ocidental',3,'Helheim',68.0,35.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Helheim do Sul',3,'Helheim',72.0,57.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Alberta',4,'Helheim',71.0,46.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Alberta',4,'Helheim',66.0,54.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Asgard)',1,'Asgard',17.0,57.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Asgard',1,'Asgard',24.0,53.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Asgard',1,'Asgard',16.0,69.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Asgard',1,'Asgard',22.0,63.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Asgard',1,'Asgard',20.0,78.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Asgard do Norte',3,'Asgard',27.0,57.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Asgard Oriental',3,'Asgard',30.0,67.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Glast Heim',4,'Asgard',17.0,85.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Glast Heim',4,'Asgard',26.0,75.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Vanaheim)',1,'Vanaheim',34.0,92.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Vanaheim',1,'Vanaheim',45.0,92.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Vanaheim',1,'Vanaheim',32.0,84.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Vanaheim',2,'Vanaheim',40.0,86.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Vanaheim',2,'Vanaheim',48.0,88.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Vanaheim do Sul',3,'Vanaheim',42.0,96.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Morroc',3,'Vanaheim',38.0,77.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Morroc',4,'Vanaheim',46.0,80.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Alfheim)',1,'Alfheim',77.0,88.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Alfheim',1,'Alfheim',70.0,81.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Alfheim',1,'Alfheim',68.0,69.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies Alfheim',2,'Alfheim',75.0,75.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Alfheim',1,'Alfheim',81.0,69.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Alfheim do Norte',3,'Alfheim',63.0,61.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Alfheim Ocidental',3,'Alfheim',59.0,76.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Payon',4,'Alfheim',83.0,80.0,'A confirmar no jogo: nome/nível estimados pela simetria entre os reinos. Edita se estiver diferente.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Payon',4,'Alfheim',72.0,67.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta dos Goblins',3,'Recursos',34.0,41.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Kordt',3,'Recursos',28.0,55.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Labirinto',3,'Recursos',40.0,57.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Montanhas Mjolnir',3,'Recursos',56.0,41.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Portão Oeste',3,'Recursos',58.0,53.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Portão Sul',3,'Recursos',50.0,66.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Templo Subaquático',3,'Recursos',58.0,33.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Navio do Tesouro',3,'Recursos',42.0,35.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Caverna Subaquática',3,'Recursos',62.0,45.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ilha Byalan',3,'Recursos',60.0,62.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Ilha Izlude',3,'Recursos',54.0,60.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Vila dos Orcs',3,'Recursos',33.0,65.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Masmorra dos Orcs',3,'Recursos',37.0,71.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Pirâmide 1F',3,'Recursos',41.0,73.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Deserto de Sograt',3,'Recursos',50.0,74.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Payon Leste',3,'Recursos',67.0,60.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Payon Sul',3,'Recursos',64.0,73.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Payon Oeste',3,'Recursos',57.0,69.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Issgard',4,'Núcleo',43.0,50.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Prontera',4,'Núcleo',54.0,51.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Eclage',4,'Núcleo',48.0,57.0,'Nome visto no mapa em inglês; confirmar a tradução no jogo. Posição do pin aproximada.') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Trono do Esplendor',5,'Núcleo',48.0,45.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Muspelheim Oeste',1,'Muspelheim',11.0,37.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Niflheim Leste',1,'Niflheim',70.0,15.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
-insert into public.gw_territories (name,level,region,x,y,notes) values ('Vanaheim Oeste',3,'Vanaheim',36.0,82.0,'') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+-- ===== Seed: 75 territorios (posicoes reais do video do mapa 2026-12-27; preserva marcacoes) =====
+-- Kam confirmou (2026-12-27): Al De Baran (cidade) nao existe; ficam as Ruinas.
+delete from public.gw_territories where name = 'Al De Baran' and region = 'Niflheim';
+-- Renomes conferidos no vídeo do mapa (preserva marcações)
+update public.gw_territories set name='Vanaheim Leste' where name='Vanaheim do Sul';
+update public.gw_territories set name='Desfiladeiro Vanaheim' where name='Cânion Vanaheim';
+update public.gw_territories set name='Alfheim Oeste' where name='Alfheim Ocidental';
+update public.gw_territories set name='Fronteiras de Alfheim' where name='Fronteira de Alfheim';
+update public.gw_territories set name='Leste de Payon' where name='Payon Leste';
+update public.gw_territories set name='Sul de Payon' where name='Payon Sul';
+update public.gw_territories set name='Oeste de Payon' where name='Payon Oeste';
+update public.gw_territories set name='Helheim Sul' where name='Helheim do Sul';
+update public.gw_territories set name='Vila Orc' where name='Vila dos Orcs';
+update public.gw_territories set name='Pirâmide 1ªA' where name='Pirâmide 1F';
+update public.gw_territories set name='Planícies de Alfheim' where name='Planícies Alfheim';
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Muspelheim)',1,'Muspelheim',21.5,25.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Muspelheim',1,'Muspelheim',35.3,15.3,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies Muspelheim',2,'Muspelheim',31.2,23.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Muspelheim',2,'Muspelheim',23.2,34.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Muspelheim Oriental',3,'Muspelheim',37.7,24.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Muspelheim',3,'Muspelheim',23.1,40.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Geffen',4,'Muspelheim',29.6,32.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Geffen',4,'Muspelheim',40.8,43.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Niflheim)',1,'Niflheim',57.9,4.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Niflheim',1,'Niflheim',52.5,11.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies Niflheim',2,'Niflheim',67.6,10.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Niflheim',2,'Niflheim',60.3,11.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Niflheim Oeste',3,'Niflheim',46.1,20.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Niflheim',3,'Niflheim',64.8,18.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Al De Baran',4,'Niflheim',56.7,19.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Helheim)',1,'Helheim',84.0,20.9,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Helheim',1,'Helheim',74.9,22.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Helheim',1,'Helheim',84.5,35.2,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Helheim',2,'Helheim',80.6,30.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Helheim',2,'Helheim',81.4,42.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Helheim Ocidental',3,'Helheim',69.2,28.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Helheim Sul',3,'Helheim',79.2,49.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Alberta',4,'Helheim',74.3,36.9,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Alberta',4,'Helheim',64.1,43.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Asgard)',1,'Asgard',24.7,78.9,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Asgard',1,'Asgard',22.9,72.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Asgard',2,'Asgard',27.0,65.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Asgard',2,'Asgard',31.0,70.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Asgard',1,'Asgard',31.2,78.0,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Asgard do Norte',3,'Asgard',24.8,52.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Asgard Oriental',3,'Asgard',35.1,64.0,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Glast Heim',4,'Asgard',29.2,57.2,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Glast Heim',4,'Asgard',40.8,56.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Vanaheim)',1,'Vanaheim',42.6,86.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteira de Vanaheim',1,'Vanaheim',34.3,85.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Vanaheim',2,'Vanaheim',49.3,81.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Vanaheim',2,'Vanaheim',43.3,80.3,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Desfiladeiro Vanaheim',1,'Vanaheim',58.4,91.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Vanaheim Leste',3,'Vanaheim',56.4,83.0,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Morroc',3,'Vanaheim',47.4,74.3,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Morroc',4,'Vanaheim',51.0,66.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Terra da Gênese (Alfheim)',1,'Alfheim',79.5,88.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Fronteiras de Alfheim',1,'Alfheim',65.9,88.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Alfheim',2,'Alfheim',79.1,74.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Planícies de Alfheim',2,'Alfheim',72.4,81.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Cânion Alfheim',1,'Alfheim',84.9,71.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Alfheim do Norte',3,'Alfheim',80.2,65.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Alfheim Oeste',3,'Alfheim',64.5,77.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ruínas de Payon',4,'Alfheim',73.1,71.9,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Payon',4,'Alfheim',65.7,59.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta dos Goblins',3,'Recursos',36.3,34.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta Kordt',3,'Recursos',32.9,44.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Floresta de Labirinto',3,'Recursos',44.4,48.3,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Montanhas Mjolnir',3,'Recursos',49.5,41.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Portão Oeste',3,'Recursos',58.1,43.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Portão Sul',3,'Recursos',55.7,61.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Templo Subaquático',3,'Recursos',54.5,28.9,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Navio do Tesouro',3,'Recursos',46.4,32.0,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Caverna Subaquática',3,'Recursos',64.6,36.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ilha Byalan',3,'Recursos',70.9,49.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Ilha Izlude',3,'Recursos',61.1,56.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Vila Orc',3,'Recursos',36.0,55.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Masmorra dos Orcs',3,'Recursos',43.0,67.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Pirâmide 1ªA',3,'Recursos',45.2,58.3,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Deserto de Sograt',3,'Recursos',55.9,74.2,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Leste de Payon',3,'Recursos',72.8,58.6,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Sul de Payon',3,'Recursos',68.4,66.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Oeste de Payon',3,'Recursos',61.6,69.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Issgard',4,'Núcleo',49.6,47.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Prontera',4,'Núcleo',58.1,51.1,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Eclage',4,'Núcleo',51.4,56.7,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Trono do Esplendor',5,'Núcleo',53.6,51.2,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Muspelheim Oeste',1,'Muspelheim',16.5,39.4,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Niflheim Leste',1,'Niflheim',74.9,9.8,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
+insert into public.gw_territories (name,level,region,x,y,notes) values ('Vanaheim Oeste',3,'Vanaheim',38.1,77.5,'Posição do vídeo do mapa (2026-12-27).') on conflict (name,region) do update set level=excluded.level,x=excluded.x,y=excluded.y;
 
 -- Forca o PostgREST a recarregar o cache do schema na hora
 -- (sem isso o site pode dar erro por alguns minutos apos o Run).

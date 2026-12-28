@@ -24,7 +24,7 @@ site estático no GitHub Pages + banco/login no Supabase.
 ## Correção v3 — “Não deu para carregar a central de guerra”
 
 Testado contra o projeto real em 27/12/2026: as 9 views
-`gw_public_*` respondem 200 (76 territórios, 6 facções), chave no
+`gw_public_*` respondem 200 (75 territórios, 6 facções), chave no
 formato `sb_publishable_...` e CORS liberado — o banco está certo.
 O erro na tela era a aba aberta com cache antigo (config/bundle de
 antes da correção da chave) e/ou o cache de schema do PostgREST
@@ -41,7 +41,7 @@ sobe `index.html` + `assets/app-hstx31dh.js` +
 1. No Supabase, **SQL Editor → New query**: cola todo o
    `supabase/schema.sql` novo e **Run**. Ele roda por cima da v1 sem
    apagar contas/perfis; cria as tabelas `gw_*` fiéis ao Space e
-   semeia as 6 facções e os 76 territórios nas posições do mapa.
+   semeia as 6 facções e os 75 territórios nas posições do mapa.
    (As tabelas antigas da v1 ficam paradas, sem uso — dados de teste
    digitados na v1 não migram; territórios/facções vêm corretos.)
 2. No GitHub, sobe os arquivos novos por cima dos antigos
@@ -107,3 +107,16 @@ conferir o visual antes de ligar o banco.
 - Para editar o código depois: `fonte/` + `bun install` + `bun run
   build` gera novo bundle em `dist/assets` (renomeia o CSS emitido
   para `.css` e atualiza os nomes no `index.html`).
+
+## Modelo base — imagem de território
+
+Aprovado por Kam em 2026-12-27 a partir da **Terra da Gênese
+(Niflheim)**, aplicada no mapa. Padrão para todos os demais locais
+(detalhe em `MODELO-IMAGEM-TERRITORIO.md`): print separado de cada
+local; recorte só castelo + bandeira; PNG transparente sem fundo
+quadrado; sem stroke/borda/sombra; proporção original sem esticar;
+sem etiqueta/número/escudo/campo protetor/poring/textos; sem
+quadradinho/selo vermelho; posição certa no mapa; nome do local abaixo
+da imagem em caixa preta com leve transparência e fonte branca (não a
+etiqueta do print). Facção por facção,
+e subida pra WEB só quando Kam falar “atualize essa versão para a WEB”.
