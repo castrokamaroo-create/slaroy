@@ -1133,8 +1133,10 @@ const REGIONS: Array<{ id: string; label: string; color: string; cx: number; cy:
 ];
 
 // Navegação do mapa: escala + deslocamento (px) do conteúdo dentro da
-// janela. Zoom só pelos botões de lupa (+/−): scroll do mouse, pinça
-// e clique duplo não dão zoom (o scroll brigava com o da página).
+// janela. Zoom pelos botões de lupa (+/−) e, opcionalmente, pelo
+// scroll do mouse — este só com a caixa "ativar scroll do mouse"
+// marcada E o mapa clicado/focado; fora isso o scroll é o da página.
+// Pinça e clique duplo não dão zoom.
 // Arrastar com o mouse/dedo move o mapa quando ampliado.
 // Usado na aba Mapa e na caixa de mapa da tela Hoje.
 function useMapView() {
@@ -1260,6 +1262,27 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   const pinWidth = pinScreen / view.scale;
   const labelFont = (9 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale;
   const [vpSize, setVpSize] = useState({ w: 0, h: 0 });
+  // Zoom por scroll: desligado por padrão; só funciona com a caixa
+  // marcada E o mapa clicado/focado. Sem isso, scroll = página.
+  const [scrollZoom, setScrollZoom] = useState(false);
+  const [mapFocused, setMapFocused] = useState(false);
+  const scrollZoomRef = useRef(false);
+  const mapFocusedRef = useRef(false);
+  scrollZoomRef.current = scrollZoom;
+  mapFocusedRef.current = mapFocused;
+  useEffect(() => {
+    const el = viewportRef.current; if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!scrollZoomRef.current || !mapFocusedRef.current) return;
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY;
+      const factor = Math.min(1.6, Math.max(0.625, Math.exp(-delta * 0.0016)));
+      zoomAt(factor, e.clientX - rect.left, e.clientY - rect.top);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [viewportRef]); // eslint-disable-line react-hooks/exhaustive-deps
   // Posição/tamanho já soltos, aguardando o banco confirmar: evita o
   // terreno "voltar" entre soltar e o refetch (soltou, colou).
   const [released, setReleased] = useState<{ id: number; x: number; y: number; size: number } | null>(null);
@@ -1371,9 +1394,13 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
       <div
         ref={viewportRef}
         role="application"
-        aria-label="Mapa base dos territórios. Arrasta para navegar e usa os botões de lupa para dar zoom."
-        className={`relative aspect-[3840/2170] w-full touch-none select-none ${placing ? "cursor-crosshair" : view.scale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+        tabIndex={0}
+        aria-label="Mapa base dos territórios. Arrasta para navegar e usa os botões de lupa para dar zoom. Com a caixa ativar scroll do mouse marcada e o mapa clicado, o scroll também dá zoom."
+        className={`relative aspect-[3840/2170] w-full touch-none select-none outline-none ${mapFocused && scrollZoom ? "ring-2 ring-inset ring-cyan-500" : ""} ${placing ? "cursor-crosshair" : view.scale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+        onFocus={() => setMapFocused(true)}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMapFocused(false); }}
         onPointerDown={(e) => {
+          (e.currentTarget as HTMLDivElement).focus({ preventScroll: true });
           (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
           panGesture.current = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY, tx: view.tx, ty: view.ty, total: 0 };
           dragState.current.moved = false;
@@ -1545,8 +1572,13 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
         <Btn variant="chip" ariaLabel="Ver mapa inteiro" onClick={resetView}><Maximize size={16} /></Btn>
       </div>
       <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-[11px] font-medium text-white">
-        {Math.round(view.scale * 100)}% · arrasta p/ navegar · lupa p/ zoom
+        {Math.round(view.scale * 100)}% · arrasta p/ navegar · {scrollZoom ? (mapFocused ? "scroll p/ zoom" : "clica no mapa p/ scroll dar zoom") : "lupa p/ zoom"}
       </p>
+      <label className="absolute bottom-2 right-2 flex cursor-pointer items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-800 shadow-md ring-1 ring-black/15">
+        <input type="checkbox" checked={scrollZoom} onChange={(e) => setScrollZoom(e.target.checked)}
+          aria-label="ativar scroll do mouse" className="h-4 w-4 shrink-0 accent-cyan-700" />
+        ativar scroll do mouse
+      </label>
     </div>
   );
 }
