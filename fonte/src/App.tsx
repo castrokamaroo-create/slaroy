@@ -109,8 +109,25 @@ function normalizeClass(name: string): string {
 function terrainEmoji(icon?: string): string {
   return ({ cidade: "🏰", territorio: "⛺", ponte: "🛣️", trono: "🌳" } as Record<string,string>)[icon ?? ""] ?? "⛺";
 }
+// Evoluções mostradas na lista do clã usam o ícone da classe base.
+const CLASS_ALIASES: Record<string, string> = {
+  "lorde cavaleiro": "Cavaleiro",
+  paladino: "Templário",
+  "sumo sacerdote": "Sacerdote",
+  campeao: "Monge",
+  professor: "Sábio",
+  sniper: "Caçador",
+  palhaco: "Bardo",
+  cigana: "Odalisca",
+  "assassino cruzado": "Assassino",
+  desordeiro: "Arruaceiro",
+  "mestre ferreiro": "Ferreiro",
+  criador: "Alquimista",
+};
+
 function classIcon(className: string): string | null {
-  const found = CLASSES.find((c) => normalizeClass(c.name) === normalizeClass(className));
+  const base = CLASS_ALIASES[normalizeClass(className)] ?? className;
+  const found = CLASSES.find((c) => normalizeClass(c.name) === normalizeClass(base));
   return found?.icon ?? null;
 }
 
@@ -2214,7 +2231,7 @@ function MemberForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Pacto"><input value={pact} onChange={(e) => setPact(e.target.value)} {...FIELDS.saveMember.pact} /></Field>
         <Field label="Função no clã">
           <select value={role} onChange={(e) => setRole(e.target.value)}>
-            {["Liderança", "Comandante de legião", "Membro", "Recruta"].map((r) => <option key={r} value={r}>{r}</option>)}
+            {Array.from(new Set([role, "Líder da Clã", "MASTER", "CMDT", "SDO", "Liderança", "Comandante de legião", "Membro", "Recruta"])).map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </Field>
         <Field label="Legião">
