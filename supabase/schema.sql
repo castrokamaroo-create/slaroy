@@ -418,3 +418,17 @@ where not exists (
   select 1 from public.gw_map_items m where lower(m.name) = lower(v.name)
 );
 notify pgrst, 'reload schema';
+
+-- Terrenos do mapa alimentam alvos de batalhas/legiões/equipes/suprimentos.
+create or replace function public.sync_map_item_territory() returns trigger language plpgsql security definer set search_path=public as $$
+begin
+ if tg_op='DELETE' then delete from public.gw_territories where id=old.id; return old; end if;
+ insert into public.gw_territories(id,name,region,x,y,status) overriding system value values(new.id,new.name,coalesce(new.faction,''),new.x,new.y,'desconhecida')
+ on conflict(id) do update set name=excluded.name,region=excluded.region,x=excluded.x,y=excluded.y;
+ return new;
+end $$;
+drop trigger if exists gw_map_items_sync_territory on public.gw_map_items;
+create trigger gw_map_items_sync_territory after insert or update or delete on public.gw_map_items for each row execute function public.sync_map_item_territory();
+insert into public.gw_territories(id,name,region,x,y,status) overriding system value select id,name,coalesce(faction,''),x,y,'desconhecida' from public.gw_map_items on conflict(id) do update set name=excluded.name,region=excluded.region,x=excluded.x,y=excluded.y;
+select setval(pg_get_serial_sequence('public.gw_territories','id'),greatest((select coalesce(max(id),1) from public.gw_territories),1));
+notify pgrst,'reload schema';

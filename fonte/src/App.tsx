@@ -202,6 +202,8 @@ function FactionBanner({ faction, height = 30 }: { faction: Faction; height?: nu
 // Destino com o marcador limpo do local (legiões, equipes, alvos).
 function TerritoryTarget({ data, id, width = 56 }: { data: State; id: number | null; width?: number }) {
   const t = id ? data.territories.find((x) => x.id === id) : undefined;
+  const item = id ? data.mapItems.find((x) => x.id === id) : undefined;
+  if (!t && item) return <span className="inline-flex items-center gap-2 align-middle"><strong>{item.name}</strong>{item.faction ? <span className="text-[var(--dim)]">{item.faction}</span> : null}</span>;
   if (!t) return <span className="text-[var(--dim)]">sem destino definido</span>;
   return (
     <span className="inline-flex items-center gap-2 align-middle">
@@ -685,7 +687,7 @@ interface Ctx {
 
 function territoryName(data: State, id: number | null): string {
   if (!id) return "—";
-  return data.territories.find((t) => t.id === id)?.name ?? "—";
+  return data.mapItems.find((t) => t.id === id)?.name ?? data.territories.find((t) => t.id === id)?.name ?? "—";
 }
 
 // Para onde levar um suprimento: cidade do mapa + complemento livre.
@@ -2051,8 +2053,8 @@ function BattleForm({ ctx, initial, onSave, onCancel, onDelete }: {
   const territoryOptions = (
     <>
       <option value="">— nenhum —</option>
-      {data.territories.map((t) => (
-        <option key={t.id} value={t.id}>{t.name}{t.level ? ` (Nv. ${t.level})` : ""} — {STATUS_LABEL[t.status]}</option>
+      {[...data.mapItems].filter((t)=>!data.settings.kingdom || normalizeClass(t.faction)!==normalizeClass(data.settings.kingdom)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => (
+        <option key={t.id} value={t.id}>{t.name}{t.faction ? ` — ${t.faction}` : ""}</option>
       ))}
     </>
   );
@@ -2382,7 +2384,7 @@ function LegionForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Cidade-alvo">
           <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
             <option value="">— nenhuma —</option>
-            {ctx.data.territories.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{t.name}{t.faction ? ` — ${t.faction}` : ""}</option>)}
           </select>
         </Field>
         <Field label="Cor da legião"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="!h-11 !p-1" /></Field>
@@ -2673,7 +2675,7 @@ function TeamForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Cidade de destino (para onde ir)">
           <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
             <option value="">— nenhuma —</option>
-            {ctx.data.territories.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{t.name}{t.faction ? ` — ${t.faction}` : ""}</option>)}
           </select>
         </Field>
         <Field label="Cor da equipe"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="!h-11 !p-1" /></Field>
@@ -2796,7 +2798,7 @@ function SupplyForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Levar para (cidade do mapa)">
           <select value={destinationTerritoryId} onChange={(e) => setDestinationTerritoryId(e.target.value)}>
             <option value="">— sem cidade definida —</option>
-            {ctx.data.territories.map((t) => <option key={t.id} value={t.id}>{t.name}{t.region ? ` (${t.region})` : ""}</option>)}
+            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{t.name}{t.faction ? ` (${t.faction})` : ""}</option>)}
           </select>
         </Field>
         <Field label="Destino (complemento)">
