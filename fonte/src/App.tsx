@@ -227,8 +227,8 @@ function TerritoryTarget({ data, id, width = 56 }: { data: State; id: number | n
   if (!t) return <span className="text-[var(--dim)]">sem destino definido</span>;
   return (
     <span className="inline-flex items-center gap-2 align-middle">
-      <TerritoryThumb territory={t} width={width} />
-      <span aria-hidden>{terrainEmoji(item?.icon)}</span><strong>{t.name}</strong>
+      <span aria-hidden className="flex shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-white shadow-sm" style={{ width: Math.max(28, width * 0.55), height: Math.max(28, width * 0.55), fontSize: Math.max(17, width * 0.34) }}>{terrainEmoji(item?.icon)}</span>
+      <strong>{t.name}</strong>
       {t.level ? <span className="text-[var(--dim)]">Nv. {t.level}</span> : null}
     </span>
   );
@@ -884,8 +884,8 @@ function Hoje({ ctx }: { ctx: Ctx }) {
               {priorityTargets.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span className="inline-flex items-center gap-2">
-                    <TerritoryThumb territory={t} width={56} />
-                    <span>🎯 <span aria-hidden>{terrainEmoji(item?.icon)}</span><strong>{t.name}</strong>{t.level ? ` · Nv. ${t.level}` : ""} · {t.region}</span>
+                    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-white text-lg shadow-sm">{terrainEmoji(data.mapItems.find((x) => x.id === t.id)?.icon)}</span>
+                    <span>🎯 <strong>{t.name}</strong>{t.level ? ` · Nv. ${t.level}` : ""} · {t.region}</span>
                   </span>
                   <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[t.status] }}>
                     {STATUS_LABEL[t.status]}{t.owner ? ` · ${t.owner}` : ""}
