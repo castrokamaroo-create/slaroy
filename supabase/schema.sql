@@ -321,5 +321,98 @@ Neste reino, o vento empresta asas, a maré engole os inimigos e a chuva cura to
 insert into public.gw_factions (slug,name,god,epithet,color,description,sort) values ('alfheim','Alfheim','Fafnir','Sabedoria/Patrimônio','#57ab5a','Todos os que trilharem o caminho de Fafnir serão contados entre os Escolhidos de Alfheim.
 Os elfos se destacam ainda mais em acumulação e coordenação, sustentando a batalha através da abundância e reunindo as forças em uma só no momento decisivo.',6) on conflict (slug) do update set name=excluded.name,god=excluded.god,epithet=excluded.epithet,color=excluded.color,description=excluded.description,sort=excluded.sort;
 
--- Mapa limpo (2026-12-28): sem seed de territorios; Kam adiciona manualmente.
+-- Terrenos fixos/gerais do centro (print de Kam em 2026-12-28).
+-- Sem faccao atribuida: a bandeira roxa do print nao identifica dono
+-- com certeza. Idempotente e sem tocar terrenos manuais existentes.
+insert into public.gw_map_items (name, faction, icon, x, y, size)
+select v.name, '', v.icon, v.x, v.y, v.size
+from (values
+  ('Templo Subaquático','territorio',56.8,29.5,34),
+  ('Navio do Tesouro','territorio',47.4,32.8,34),
+  ('Floresta dos Goblins','territorio',35.4,34.1,34),
+  ('Al De Baran','cidade',53.9,35.7,38),
+  ('Caverna Subaquática','territorio',64.6,36.2,34),
+  ('Montanhas Mjolnir','territorio',49.8,41.6,34),
+  ('Geffen','cidade',40.1,43.5,38),
+  ('Portão Oeste','territorio',58.7,43.9,34),
+  ('Floresta Kordt','territorio',33.7,44.5,34),
+  ('Alberta','cidade',62.4,44.5,38),
+  ('Floresta do Labirinto','territorio',43.9,48.3,34),
+  ('Issgard','cidade',49.5,48.4,38),
+  ('Prontera','cidade',57.3,49.6,38),
+  ('Ilha Byalan','territorio',69.9,50.3,34),
+  ('Trono do Esplendor','trono',53.7,51.6,42),
+  ('Vila Orc','territorio',36.6,54.9,34),
+  ('Glast Heim','cidade',40.3,56.0,38),
+  ('Eclage','cidade',51.4,56.2,38),
+  ('Ilha Izlude','territorio',59.3,56.4,34),
+  ('Pirâmide 1ªA','territorio',44.5,57.1,34),
+  ('Leste de Payon','territorio',72.7,57.6,34),
+  ('Payon','cidade',65.8,58.6,38),
+  ('Portão Sul','territorio',56.6,60.5,34),
+  ('Sul de Payon','territorio',69.2,66.9,34),
+  ('Morroc','cidade',50.2,67.6,38),
+  ('Masmorra dos Orcs','territorio',43.3,68.0,34),
+  ('Oeste de Payon','territorio',61.8,70.4,34),
+  ('Deserto de Sograt','territorio',57.7,74.5,34)
+) as v(name, icon, x, y, size)
+where not exists (
+  select 1 from public.gw_map_items m where lower(m.name) = lower(v.name)
+);
+
+-- Terrenos das seis faccoes (prints de Kam em 2026-12-28), sem
+-- duplicar centro nem os manuais Terra/Fronteira de Niflheim.
+insert into public.gw_map_items (name, faction, icon, x, y, size)
+select v.name, v.faction, v.icon, v.x, v.y, v.size
+from (values
+  ('Terra da Gênese (Muspelheim)','muspelheim','territorio',21.5,25.5,34),
+  ('Fronteira de Muspelheim','muspelheim','territorio',35.3,15.3,34),
+  ('Planícies Muspelheim','muspelheim','territorio',31.2,23.1,34),
+  ('Cânion Muspelheim','muspelheim','territorio',23.2,34.8,34),
+  ('Muspelheim Oriental','muspelheim','territorio',37.7,24.7,34),
+  ('Floresta Muspelheim','muspelheim','territorio',23.1,40.5,34),
+  ('Ruínas de Geffen','muspelheim','cidade',29.6,32.8,38),
+  ('Planícies Niflheim','niflheim','territorio',67.6,10.4,34),
+  ('Cânion Niflheim','niflheim','territorio',60.3,11.8,34),
+  ('Niflheim Oeste','niflheim','territorio',46.1,20.1,34),
+  ('Floresta Niflheim','niflheim','territorio',64.8,18.7,34),
+  ('Ruínas de Al De Baran','niflheim','cidade',56.7,19.1,38),
+  ('Terra da Gênese (Helheim)','helheim','territorio',84.0,20.9,34),
+  ('Fronteira de Helheim','helheim','territorio',74.9,22.8,34),
+  ('Floresta de Helheim','helheim','territorio',84.5,35.2,34),
+  ('Planícies de Helheim','helheim','territorio',80.6,30.6,34),
+  ('Cânion Helheim','helheim','territorio',81.4,42.6,34),
+  ('Helheim Ocidental','helheim','territorio',69.2,28.7,34),
+  ('Helheim Sul','helheim','territorio',79.2,49.6,34),
+  ('Ruínas de Alberta','helheim','cidade',74.3,36.9,38),
+  ('Terra da Gênese (Asgard)','asgard','territorio',24.7,78.9,34),
+  ('Fronteira de Asgard','asgard','territorio',22.9,72.5,34),
+  ('Floresta de Asgard','asgard','territorio',27.0,65.8,34),
+  ('Planícies de Asgard','asgard','territorio',31.0,70.5,34),
+  ('Cânion Asgard','asgard','territorio',31.2,78.0,34),
+  ('Asgard do Norte','asgard','territorio',24.8,52.1,34),
+  ('Asgard Oriental','asgard','territorio',35.1,64.0,34),
+  ('Ruínas de Glast Heim','asgard','cidade',29.2,57.2,38),
+  ('Terra da Gênese (Vanaheim)','vanaheim','territorio',42.6,86.4,34),
+  ('Fronteira de Vanaheim','vanaheim','territorio',34.3,85.6,34),
+  ('Floresta de Vanaheim','vanaheim','territorio',49.3,81.5,34),
+  ('Planícies de Vanaheim','vanaheim','territorio',43.3,80.3,34),
+  ('Desfiladeiro Vanaheim','vanaheim','territorio',58.4,91.7,34),
+  ('Vanaheim Leste','vanaheim','territorio',56.4,83.0,34),
+  ('Ruínas de Morroc','vanaheim','territorio',47.4,74.3,34),
+  ('Terra da Gênese (Alfheim)','alfheim','territorio',79.5,88.4,34),
+  ('Fronteiras de Alfheim','alfheim','territorio',65.9,88.6,34),
+  ('Floresta Alfheim','alfheim','territorio',79.1,74.1,34),
+  ('Planícies de Alfheim','alfheim','territorio',72.4,81.7,34),
+  ('Cânion Alfheim','alfheim','territorio',84.9,71.6,34),
+  ('Alfheim do Norte','alfheim','territorio',80.2,65.5,34),
+  ('Alfheim Oeste','alfheim','territorio',64.5,77.4,34),
+  ('Ruínas de Payon','alfheim','cidade',73.1,71.9,38),
+  ('Muspelheim Oeste','muspelheim','territorio',16.5,39.4,34),
+  ('Niflheim Leste','niflheim','territorio',74.9,9.8,34),
+  ('Vanaheim Oeste','vanaheim','territorio',38.1,77.5,34)
+) as v(name, faction, icon, x, y, size)
+where not exists (
+  select 1 from public.gw_map_items m where lower(m.name) = lower(v.name)
+);
 notify pgrst, 'reload schema';

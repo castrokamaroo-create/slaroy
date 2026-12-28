@@ -1235,7 +1235,7 @@ const TERRAIN_ICONS = [
 // pequena do território): losango na cor do estado com o nível
 // dentro; borda de gelo = alvo prioritário, borda branca =
 // selecionado. Mesmo comportamento na aba Mapa e na tela Hoje.
-function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], factions = [], selectedItemId = null, onSelectItem, onMoveItem, onEditItem }: {
+function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], factions = [], selectedItemId = null, onSelectItem, onMoveItem, onEditItem, onClearItemSelection }: {
   territories: Territory[];
   selectedId: number | null;
   onSelect: (t: Territory) => void;
@@ -1247,6 +1247,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   onSelectItem?: (item: MapItem) => void;
   onMoveItem?: (item: MapItem, x: number, y: number, size: number) => void;
   onEditItem?: (item: MapItem) => void;
+  onClearItemSelection?: () => void;
 }) {
   const { view, viewportRef, dragState, zoomAt, resetView } = map;
   // Escala proporcional sem estourar: o plano ja multiplica tudo por
@@ -1305,6 +1306,9 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
         onPointerMove={map.onPointerMove}
         onPointerUp={map.endPointer}
         onPointerCancel={map.endPointer}
+        onClick={(e) => {
+          if (!dragState.current.moved && !(e.target as HTMLElement).closest("[data-map-item]")) onClearItemSelection?.();
+        }}
       >
         <div
           data-map-plane
@@ -1389,7 +1393,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
             const screenX = view.tx + (pos.x / 100) * vpSize.w * view.scale;
             const screenY = view.ty + (pos.y / 100) * vpSize.h * view.scale;
             return (
-            <div key={`item-${item.id}`} role={onMoveItem ? "button" : undefined}
+            <div key={`item-${item.id}`} data-map-item role={onMoveItem ? "button" : undefined}
               aria-label={item.name || "Terreno"} title={onMoveItem ? `${item.name} — arrasta p/ mover, canto ↘ tamanho, ✎ editar` : item.name}
               onPointerDown={(e) => beginItem(e, item, "move")} onPointerMove={(e) => moveItemGesture(e, item)}
               onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
@@ -1530,7 +1534,8 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
       selectedItemId={selectedItemId}
       onSelectItem={ctx.isMapAdmin ? (item) => setSelectedItemId(item.id) : undefined}
       onEditItem={ctx.isMapAdmin ? (item) => { setSelectedItemId(item.id); setDraft({ ...item }); } : undefined}
-      onMoveItem={ctx.isMapAdmin ? (item, x, y, size) => ctx.saveMapItem({ ...item, x, y, size }) : undefined} />
+      onMoveItem={ctx.isMapAdmin ? (item, x, y, size) => ctx.saveMapItem({ ...item, x, y, size }) : undefined}
+      onClearItemSelection={() => { setSelectedItemId(null); setDraft(null); }} />
     <p className="text-[13px] text-[var(--dim)]">{ctx.isMapAdmin ? "Mapa limpo. Adiciona os terrenos manualmente, arrasta para posicionar e usa o canto ↘ ou o slider para aumentar/diminuir." : "Mapa limpo: só o admin adiciona, move ou remove terrenos. Você pode navegar e dar zoom."} {data.mapItems.length} terreno(s) no mapa.</p>
     {draft && ctx.isMapAdmin && <MapItemForm key={`${draft.id ?? "new"}-${draft.x}-${draft.y}`} initial={draft} factions={data.factions} onCancel={() => setDraft(null)}
       onSave={(v) => { ctx.saveMapItem(v); setDraft(null); }}
