@@ -1766,9 +1766,9 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
       )}
       <p className="text-[13px] text-[var(--dim)]">
         Mapa base dos 6 reinos com {data.territories.length} territórios cadastrados
-        {data.territories.length < 75
-          ? ` — o jogo tem 75 cidades e 30 passagens, então ainda faltam ${75 - data.territories.length} sem nome confirmado; quando confirmar uma no jogo, cadastra pelo botão “Território”.`
-          : " — as 75 cidades do jogo (mais as 30 passagens entre elas)."}
+        {data.territories.length < 76
+          ? ` — o jogo tem 76 cidades e 30 passagens, então ainda faltam ${76 - data.territories.length} sem nome confirmado; quando confirmar uma no jogo, cadastra pelo botão “Território”.`
+          : " — as 76 cidades do jogo (mais as 30 passagens entre elas)."}
         {" "}Losango neutro com o nível dentro; imagens só as que você colocar com “Adicionar item”,
         borda de gelo brilhante = alvo prioritário. Posições são aproximadas —
         seleciona uma cidade e usa “Mover pin” para ajustar.

@@ -41,7 +41,7 @@ sobe `index.html` + `assets/app-hstx31dh.js` +
 1. No Supabase, **SQL Editor → New query**: cola todo o
    `supabase/schema.sql` novo e **Run**. Ele roda por cima da v1 sem
    apagar contas/perfis; cria as tabelas `gw_*` fiéis ao Space e
-   semeia as 6 facções e os 75 territórios nas posições do mapa.
+   semeia as 6 facções e os 76 territórios nas posições do mapa.
    (As tabelas antigas da v1 ficam paradas, sem uso — dados de teste
    digitados na v1 não migram; territórios/facções vêm corretos.)
 2. No GitHub, sobe os arquivos novos por cima dos antigos

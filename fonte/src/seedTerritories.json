@@ -59,9 +59,9 @@
     "name": "Geffen",
     "level": 4,
     "region": "Muspelheim",
-    "x": 40.8,
+    "x": 40.1,
     "y": 43.5,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Terra da Gênese (Niflheim)",
@@ -187,9 +187,9 @@
     "name": "Alberta",
     "level": 4,
     "region": "Helheim",
-    "x": 64.1,
-    "y": 43.6,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 62.4,
+    "y": 44.5,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Terra da Gênese (Asgard)",
@@ -259,9 +259,9 @@
     "name": "Glast Heim",
     "level": 4,
     "region": "Asgard",
-    "x": 40.8,
-    "y": 56.5,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 40.3,
+    "y": 56.0,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Terra da Gênese (Vanaheim)",
@@ -323,9 +323,9 @@
     "name": "Morroc",
     "level": 4,
     "region": "Vanaheim",
-    "x": 51.0,
-    "y": 66.6,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 50.2,
+    "y": 67.6,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Terra da Gênese (Alfheim)",
@@ -395,185 +395,185 @@
     "name": "Payon",
     "level": 4,
     "region": "Alfheim",
-    "x": 65.7,
-    "y": 59.8,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 65.8,
+    "y": 58.6,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Floresta dos Goblins",
     "level": 3,
     "region": "Recursos",
-    "x": 36.3,
-    "y": 34.4,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 35.4,
+    "y": 34.1,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Floresta Kordt",
     "level": 3,
     "region": "Recursos",
-    "x": 32.9,
-    "y": 44.6,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 33.7,
+    "y": 44.5,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
-    "name": "Floresta de Labirinto",
+    "name": "Floresta do Labirinto",
     "level": 3,
     "region": "Recursos",
-    "x": 44.4,
+    "x": 43.9,
     "y": 48.3,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Montanhas Mjolnir",
     "level": 3,
     "region": "Recursos",
-    "x": 49.5,
-    "y": 41.8,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 49.8,
+    "y": 41.6,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Portão Oeste",
     "level": 3,
     "region": "Recursos",
-    "x": 58.1,
-    "y": 43.1,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 58.7,
+    "y": 43.9,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Portão Sul",
     "level": 3,
     "region": "Recursos",
-    "x": 55.7,
-    "y": 61.6,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 56.6,
+    "y": 60.5,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Templo Subaquático",
     "level": 3,
     "region": "Recursos",
-    "x": 54.5,
-    "y": 28.9,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 56.8,
+    "y": 29.5,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Navio do Tesouro",
     "level": 3,
     "region": "Recursos",
-    "x": 46.4,
-    "y": 32.0,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 47.4,
+    "y": 32.8,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Caverna Subaquática",
     "level": 3,
     "region": "Recursos",
     "x": 64.6,
-    "y": 36.7,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "y": 36.2,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Ilha Byalan",
     "level": 3,
     "region": "Recursos",
-    "x": 70.9,
-    "y": 49.6,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 69.9,
+    "y": 50.3,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Ilha Izlude",
     "level": 3,
     "region": "Recursos",
-    "x": 61.1,
+    "x": 59.3,
     "y": 56.4,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Vila Orc",
     "level": 3,
     "region": "Recursos",
-    "x": 36.0,
-    "y": 55.1,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 36.6,
+    "y": 54.9,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Masmorra dos Orcs",
     "level": 3,
     "region": "Recursos",
-    "x": 43.0,
-    "y": 67.1,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 43.3,
+    "y": 68.0,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Pirâmide 1ªA",
     "level": 3,
     "region": "Recursos",
-    "x": 45.2,
-    "y": 58.3,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 44.5,
+    "y": 57.1,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Deserto de Sograt",
     "level": 3,
     "region": "Recursos",
-    "x": 55.9,
-    "y": 74.2,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 57.7,
+    "y": 74.5,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Leste de Payon",
     "level": 3,
     "region": "Recursos",
-    "x": 72.8,
-    "y": 58.6,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 72.7,
+    "y": 57.6,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Sul de Payon",
     "level": 3,
     "region": "Recursos",
-    "x": 68.4,
-    "y": 66.4,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 69.2,
+    "y": 66.9,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Oeste de Payon",
     "level": 3,
     "region": "Recursos",
-    "x": 61.6,
-    "y": 69.7,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 61.8,
+    "y": 70.4,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Issgard",
     "level": 4,
     "region": "Núcleo",
-    "x": 49.6,
-    "y": 47.8,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 49.5,
+    "y": 48.4,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Prontera",
     "level": 4,
     "region": "Núcleo",
-    "x": 58.1,
-    "y": 51.1,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 57.3,
+    "y": 49.6,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Eclage",
     "level": 4,
     "region": "Núcleo",
     "x": 51.4,
-    "y": 56.7,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "y": 56.2,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Trono do Esplendor",
     "level": 5,
     "region": "Núcleo",
-    "x": 53.6,
-    "y": 51.2,
-    "notes": "Posição do vídeo do mapa (2026-12-27)."
+    "x": 53.7,
+    "y": 51.6,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   },
   {
     "name": "Muspelheim Oeste",
@@ -598,5 +598,13 @@
     "x": 38.1,
     "y": 77.5,
     "notes": "Posição do vídeo do mapa (2026-12-27)."
+  },
+  {
+    "name": "Al De Baran",
+    "level": 4,
+    "region": "Niflheim",
+    "x": 53.9,
+    "y": 35.7,
+    "notes": "Confirmado no print do centro (2026-12-28)."
   }
 ]
