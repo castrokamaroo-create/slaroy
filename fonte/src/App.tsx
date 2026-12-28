@@ -613,7 +613,7 @@ export function App() {
 
       <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4">
         {notice && (
-          <div role="status" className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-sm">
+          <div role="status" className="fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,480px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-sm shadow-2xl">
             <span>{notice}</span>
             <button type="button" aria-label="Fechar aviso" onClick={() => setNotice("")} className="shrink-0 p-1"><X size={16} /></button>
           </div>
@@ -1234,7 +1234,7 @@ type MapView = ReturnType<typeof useMapView>;
 // pequena do território): losango na cor do estado com o nível
 // dentro; borda de gelo = alvo prioritário, borda branca =
 // selecionado. Mesmo comportamento na aba Mapa e na tela Hoje.
-function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], selectedItemId = null, onSelectItem }: {
+function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], selectedItemId = null, onSelectItem, onMoveItem, onEditItem }: {
   territories: Territory[];
   selectedId: number | null;
   onSelect: (t: Territory) => void;
@@ -1244,9 +1244,38 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   items?: MapItem[];
   selectedItemId?: number | null;
   onSelectItem?: (item: MapItem) => void;
+  onMoveItem?: (item: MapItem, x: number, y: number, size: number) => void;
+  onEditItem?: (item: MapItem) => void;
 }) {
   const { view, viewportRef, dragState, zoomAt, resetView } = map;
   const pinWidth = Math.max(18, Math.min(28, 28 / Math.pow(view.scale, 0.65)));
+  const [dragItem, setDragItem] = useState<{ id: number; x: number; y: number; size: number } | null>(null);
+  const itemGesture = useRef<{ id: number; mode: "move" | "resize"; startX: number; startY: number; origX: number; origY: number; origSize: number; moved: boolean; rect: DOMRect } | null>(null);
+  const beginItem = (e: React.PointerEvent, item: MapItem, mode: "move" | "resize") => {
+    if (!onMoveItem) return;
+    e.stopPropagation(); e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const parent = (e.currentTarget as HTMLElement).closest("[data-map-plane]") as HTMLElement | null;
+    const rect = parent?.getBoundingClientRect(); if (!rect) return;
+    itemGesture.current = { id: item.id, mode, startX: e.clientX, startY: e.clientY, origX: item.x, origY: item.y, origSize: item.size, moved: false, rect };
+    setDragItem({ id: item.id, x: item.x, y: item.y, size: item.size });
+  };
+  const moveItemGesture = (e: React.PointerEvent, item: MapItem) => {
+    const g = itemGesture.current; if (!g || g.id !== item.id) return;
+    e.stopPropagation();
+    const dx = e.clientX - g.startX, dy = e.clientY - g.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 3) g.moved = true;
+    if (g.mode === "move") setDragItem({ id: item.id, x: Math.min(100, Math.max(0, g.origX + (dx / g.rect.width) * 100)), y: Math.min(100, Math.max(0, g.origY + (dy / g.rect.height) * 100)), size: g.origSize });
+    else setDragItem({ id: item.id, x: g.origX, y: g.origY, size: Math.min(280, Math.max(24, Math.round(g.origSize + dx * view.scale))) });
+  };
+  const endItemGesture = (e: React.PointerEvent, item: MapItem) => {
+    const g = itemGesture.current; if (!g || g.id !== item.id) return;
+    e.stopPropagation();
+    const cur = dragItem;
+    itemGesture.current = null; setDragItem(null);
+    if (g.moved && cur) onMoveItem?.(item, Math.round(cur.x * 10) / 10, Math.round(cur.y * 10) / 10, cur.size);
+    else if (!g.moved && g.mode === "move") onSelectItem?.(item);
+  };
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface2)]">
       <div
@@ -1260,6 +1289,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
         onPointerCancel={map.endPointer}
       >
         <div
+          data-map-plane
           className="absolute inset-0"
           style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}
           onClick={(e) => {
@@ -1321,22 +1351,29 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
               </button>
             );
           })}
-          {items.map((item) => (
-            <button
+          {items.map((item) => {
+            const pos = dragItem?.id === item.id ? dragItem : item;
+            const selected = selectedItemId === item.id || dragItem?.id === item.id;
+            return (
+            <div
               key={`item-${item.id}`}
-              type="button"
+              role={onMoveItem ? "button" : undefined}
               aria-label={item.name || "Item do mapa"}
-              title={item.name || undefined}
-              onClick={(e) => { e.stopPropagation(); if (!dragState.current.moved) onSelectItem?.(item); }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 !min-h-0 p-0"
-              style={{ left: `${item.x}%`, top: `${item.y}%`, width: item.size / view.scale, zIndex: selectedItemId === item.id ? 40 : 25 }}
+              title={onMoveItem ? `${item.name || "Item"} — arrasta p/ mover, clique seleciona, canto ↘ tamanho, ✎ editar` : item.name || undefined}
+              onPointerDown={(e) => beginItem(e, item, "move")}
+              onPointerMove={(e) => moveItemGesture(e, item)}
+              onPointerUp={(e) => endItemGesture(e, item)}
+              onPointerCancel={(e) => endItemGesture(e, item)}
+              onClick={(e) => e.stopPropagation()}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none select-none ${onMoveItem ? "cursor-grab active:cursor-grabbing" : ""}`}
+              style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: pos.size / view.scale, zIndex: selected ? 40 : 25 }}
             >
               {item.imageData ? (
-                <img src={item.imageData} alt="" draggable={false} className="block h-auto w-full"
-                  style={{ outline: selectedItemId === item.id ? "2px dashed #fff" : undefined, outlineOffset: 2 }} />
+                <img src={item.imageData} alt="" draggable={false} className="pointer-events-none block h-auto w-full"
+                  style={{ outline: selected && onMoveItem ? "2px dashed #0891b2" : undefined, outlineOffset: 2 }} />
               ) : (
-                <span aria-hidden className="mx-auto block rotate-45 rounded-[24%] bg-[#334155] shadow-md"
-                  style={{ width: pinWidth, height: pinWidth, border: selectedItemId === item.id ? "3px solid #fff" : "2px solid rgba(255,255,255,.9)" }} />
+                <span aria-hidden className="pointer-events-none mx-auto block rotate-45 rounded-[24%] bg-[#334155] shadow-md"
+                  style={{ width: pinWidth, height: pinWidth, border: selected ? "3px solid #fff" : "2px solid rgba(255,255,255,.9)" }} />
               )}
               {item.name && (
                 <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 w-max -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-1 py-px text-center font-semibold leading-tight text-white"
@@ -1344,8 +1381,28 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                   {item.name}
                 </span>
               )}
-            </button>
-          ))}
+              {onMoveItem && selected && onEditItem && (
+                <button type="button" aria-label="Editar item" title="Editar item"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => { e.stopPropagation(); onEditItem(item); }}
+                  className="absolute -right-2 -top-2 flex h-5 w-5 !min-h-0 p-0 items-center justify-center rounded-full border-2 border-white bg-cyan-600 text-[10px] text-white shadow"
+                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "top right" }}>✎</button>
+              )}
+              {onMoveItem && selected && (
+                <span
+                  aria-label="Arrastar para aumentar ou diminuir"
+                  title="Arrastar: tamanho"
+                  onPointerDown={(e) => beginItem(e, item, "resize")}
+                  onPointerMove={(e) => moveItemGesture(e, item)}
+                  onPointerUp={(e) => endItemGesture(e, item)}
+                  onPointerCancel={(e) => endItemGesture(e, item)}
+                  className="absolute -bottom-2 -right-2 flex h-5 w-5 cursor-nwse-resize touch-none items-center justify-center rounded-full border-2 border-white bg-cyan-600 text-[10px] font-black text-white shadow"
+                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "bottom right" }}
+                >↘</span>
+              )}
+            </div>
+            );
+          })}
         </div>
       </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1.5">
@@ -1415,25 +1472,73 @@ function MapaHoje({ ctx }: { ctx: Ctx }) {
   );
 }
 
-// Item manual do mapa (editor do cargo Guerra): o Kam clica onde
-// quer, escolhe o PNG, nome e tamanho, e salva. PNG e reduzido no
-// navegador p/ no maximo 512px (transparencia mantida) p/ caber no
-// Supabase/localStorage sem pesar.
-function MapItemForm({ initial, onSave, onCancel, onDelete, onMove }: {
-  initial: { id?: number; name: string; imageData: string; x: number; y: number; size: number };
-  onSave: (v: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) => void;
-  onCancel: () => void;
-  onDelete?: () => void;
-  onMove: () => void;
-}) {
-  const [name, setName] = useState(initial.name);
-  const [imageData, setImageData] = useState(initial.imageData);
-  const [size, setSize] = useState(initial.size);
-  const [error, setError] = useState("");
-
-  const pickFile = (file: File | undefined) => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
+// Item manual do mapa = "imã de geladeira": pop-up de upload PNG,
+// recorte de fundo automático no navegador (flood-fill a partir das
+// bordas — NÃO é IA na nuvem; fundo ligado à borda some, fundo já
+// transparente é preservado), nome e tamanho. Depois de salvo,
+// arrasta direto no mapa e redimensiona pelo canto/slider.
+function removeBackground(dataUrl: string, tolerance: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 512 / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+      const cx = canvas.getContext("2d"); if (!cx) { reject(new Error("canvas")); return; }
+      cx.drawImage(img, 0, 0, w, h);
+      const data = cx.getImageData(0, 0, w, h), px = data.data;
+      // já transparente nas bordas? mantém como está (só apara)
+      let borderAlpha = 0, borderCount = 0;
+      for (let x = 0; x < w; x++) { borderAlpha += px[(x) * 4 + 3] + px[((h - 1) * w + x) * 4 + 3]; borderCount += 2; }
+      if (borderCount && borderAlpha / borderCount < 40) { resolve(trimCanvas(canvas)); return; }
+      // cor de fundo = média dos 4 cantos
+      const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+      const bg = [0, 1, 2].map((c) => corners.reduce((a, i) => a + px[i * 4 + c], 0) / 4);
+      const tol2 = tolerance * tolerance * 3;
+      const seen = new Uint8Array(w * h), stack: number[] = [];
+      const push = (i: number) => { if (!seen[i]) { seen[i] = 1; stack.push(i); } };
+      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+      for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+      while (stack.length) {
+        const i = stack.pop()!, o = i * 4;
+        const d = (px[o] - bg[0]) ** 2 + (px[o + 1] - bg[1]) ** 2 + (px[o + 2] - bg[2]) ** 2;
+        if (d > tol2 && px[o + 3] > 20) continue;
+        px[o + 3] = 0;
+        const x = i % w, y = (i / w) | 0;
+        if (x > 0) push(i - 1); if (x < w - 1) push(i + 1);
+        if (y > 0) push(i - w); if (y < h - 1) push(i + w);
+      }
+      // suaviza a borda do recorte (alpha parcial perto do fundo)
+      const alpha = new Uint8ClampedArray(w * h);
+      for (let i = 0; i < w * h; i++) alpha[i] = px[i * 4 + 3];
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x; if (!alpha[i]) continue;
+        const near = [alpha[i - 1], alpha[i + 1], alpha[i - w], alpha[i + w]].filter((a) => a === 0).length;
+        if (near) px[i * 4 + 3] = Math.max(90, 255 - near * 55);
+      }
+      cx.putImageData(data, 0, 0);
+      resolve(trimCanvas(canvas));
+    };
+    img.onerror = () => reject(new Error("img"));
+    img.src = dataUrl;
+  });
+}
+function trimCanvas(canvas: HTMLCanvasElement): string {
+  const cx = canvas.getContext("2d"); if (!cx) return canvas.toDataURL("image/png");
+  const { width: w, height: h } = canvas;
+  const px = cx.getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = -1, maxY = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (px[(y * w + x) * 4 + 3] > 12) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  }
+  if (maxX < 0) return canvas.toDataURL("image/png");
+  const out = document.createElement("canvas");
+  out.width = maxX - minX + 1; out.height = maxY - minY + 1;
+  out.getContext("2d")?.drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+  return out.toDataURL("image/png");
+}
+function shrinkImage(dataUrl: string): Promise<string> {
+  return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       const scale = Math.min(1, 512 / Math.max(img.width, img.height));
@@ -1441,48 +1546,98 @@ function MapItemForm({ initial, onSave, onCancel, onDelete, onMove }: {
       canvas.width = Math.max(1, Math.round(img.width * scale));
       canvas.height = Math.max(1, Math.round(img.height * scale));
       canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      setImageData(canvas.toDataURL("image/png"));
-      setError("");
+      resolve(canvas.toDataURL("image/png"));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); setError("Não deu para ler essa imagem."); };
-    img.src = url;
+    img.onerror = () => reject(new Error("img"));
+    img.src = dataUrl;
+  });
+}
+
+function MapItemForm({ initial, onSave, onCancel, onDelete }: {
+  initial: { id?: number; name: string; imageData: string; x: number; y: number; size: number };
+  onSave: (v: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const [name, setName] = useState(initial.name);
+  const [original, setOriginal] = useState(initial.imageData);
+  const [imageData, setImageData] = useState(initial.imageData);
+  const [size, setSize] = useState(initial.size);
+  const [cutBg, setCutBg] = useState(true);
+  const [tolerance, setTolerance] = useState(38);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const process = async (src: string, cut: boolean, tol: number) => {
+    setBusy(true); setError("");
+    try { setImageData(cut ? await removeBackground(src, tol) : await shrinkImage(src)); }
+    catch { setError("Não deu para ler/recortar essa imagem."); }
+    finally { setBusy(false); }
+  };
+  const pickFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
+    const reader = new FileReader();
+    reader.onload = () => { const src = String(reader.result); setOriginal(src); void process(src, cutBg, tolerance); };
+    reader.onerror = () => setError("Não deu para ler esse arquivo.");
+    reader.readAsDataURL(file);
   };
 
   return (
-    <Panel title={initial.id ? "Editar item do mapa" : "Novo item do mapa"}>
-      <form
-        className="grid gap-3 sm:grid-cols-2"
-        onSubmit={(e) => {
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Adicionar item ao mapa"
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold">🧲 {initial.id ? "Editar item do mapa" : "Adicionar item ao mapa"}</h2>
+          <Btn variant="chip" ariaLabel="Fechar" onClick={onCancel}><X size={16} /></Btn>
+        </div>
+        <form className="grid gap-3" onSubmit={(e) => {
           e.preventDefault();
+          if (!imageData) { setError("Escolhe um PNG primeiro."); fileRef.current?.click(); return; }
           onSave({ ...(initial.id ? { id: initial.id } : {}), name: name.trim(), imageData, x: initial.x, y: initial.y, size });
-        }}
-      >
-        <Field label="Nome (aparece embaixo, caixa preta)">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" />
-        </Field>
-        <Field label="Imagem PNG (transparente)">
-          <input type="file" accept="image/png,image/webp,image/jpeg" aria-label="Escolher PNG do item"
+        }}>
+          <button type="button" onClick={() => fileRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }}
+            className="flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-cyan-600/60 p-3 text-center"
+            style={{ backgroundImage: "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%)", backgroundSize: "18px 18px" }}>
+            {busy ? <span className="rounded bg-white/90 px-2 py-1 text-sm font-semibold text-slate-800">Recortando fundo…</span>
+              : imageData ? <img src={imageData} alt="Prévia do item" style={{ width: size }} className="max-h-40 object-contain drop-shadow" />
+              : <span className="rounded bg-white/90 px-3 py-2 text-sm font-semibold text-slate-800">📷 Toca aqui e escolhe o PNG<br /><span className="font-normal">ou arrasta a imagem pra cá</span></span>}
+          </button>
+          <input ref={fileRef} type="file" accept="image/png,image/webp,image/jpeg" aria-label="Escolher PNG do item" className="hidden"
             onChange={(e) => pickFile(e.target.files?.[0])} />
-        </Field>
-        <Field label={`Tamanho: ${size}px`}>
-          <input type="range" min={24} max={180} step={2} value={size} aria-label="Tamanho do item"
-            onChange={(e) => setSize(Number(e.target.value))} />
-        </Field>
-        <div className="flex items-end gap-3">
-          {imageData
-            ? <img src={imageData} alt="" style={{ width: size }} className="max-h-28 object-contain" />
-            : <p className="text-sm text-[var(--dim)]">Sem imagem: vira losango.</p>}
-        </div>
-        {error && <p role="alert" className="text-sm text-[var(--danger)] sm:col-span-2">{error}</p>}
-        <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <Btn variant="primary" type="submit"><Check size={16} /> Salvar item</Btn>
-          <Btn onClick={onMove}><Crosshair size={15} /> Mover no mapa</Btn>
-          <Btn onClick={onCancel}>Cancelar</Btn>
-          {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Remover item</Btn>}
-        </div>
-      </form>
-    </Panel>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={cutBg} className="mt-1 h-4 w-4"
+              onChange={(e) => { setCutBg(e.target.checked); if (original) void process(original, e.target.checked, tolerance); }} />
+            <span><strong>Transformar em PNG de fundo transparente</strong> (recorte automático no navegador — remove o fundo ligado às bordas; não é IA na nuvem)</span>
+          </label>
+          {cutBg && original && (
+            <Field label={`Força do recorte: ${tolerance}`}>
+              <input type="range" min={12} max={90} step={2} value={tolerance} aria-label="Força do recorte de fundo"
+                onChange={(e) => setTolerance(Number(e.target.value))}
+                onPointerUp={() => void process(original, true, tolerance)}
+                onKeyUp={() => void process(original, true, tolerance)} />
+            </Field>
+          )}
+          <Field label="Nome (aparece embaixo, caixa preta)">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" />
+          </Field>
+          <Field label={`Tamanho: ${size}px`}>
+            <input type="range" min={24} max={280} step={2} value={size} aria-label="Tamanho do item"
+              onChange={(e) => setSize(Number(e.target.value))} />
+          </Field>
+          <p className="text-[13px] text-[var(--dim)]">Depois de colocar: <strong>arrasta o imã</strong> pra qualquer lugar do mapa, <strong>arrasta o canto ↘</strong> pra aumentar/diminuir, clique nele pra editar.</p>
+          {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Btn variant="primary" type="submit"><Check size={16} /> {initial.id ? "Salvar item" : "Colocar no mapa 🧲"}</Btn>
+            <Btn onClick={onCancel}>Cancelar</Btn>
+            {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Remover item</Btn>}
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -1505,6 +1660,7 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
   const [editing, setEditing] = useState<Territory | "new" | null>(null);
   const [placing, setPlacing] = useState(false);
   const [itemPlacing, setItemPlacing] = useState<"new" | "move" | null>(null);
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [itemDraft, setItemDraft] = useState<{ id?: number; name: string; imageData: string; x: number; y: number; size: number } | null>(null);
   const [search, setSearch] = useState("");
   const selected = data.territories.find((t) => t.id === selectedId) ?? null;
@@ -1528,7 +1684,7 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
           <Btn key={id} variant={filter === id ? "chipOn" : "chip"} onClick={() => setFilter(id ?? "todas")}>{label}</Btn>
         ))}
         <div className="ml-auto flex gap-2">
-          <Btn variant={itemPlacing === "new" ? "chipOn" : "chip"} onClick={() => { setItemPlacing(itemPlacing === "new" ? null : "new"); setPlacing(false); }}>
+          <Btn variant="primary" onClick={() => { setPlacing(false); setItemPlacing(null); setItemDraft({ name: "", imageData: "", x: 50, y: 25, size: 96 }); }}>
             <Plus size={16} /> Adicionar item ao mapa
           </Btn>
           <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Território</Btn>
@@ -1549,8 +1705,10 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
           map={map}
           placing={placing || itemPlacing !== null}
           items={data.mapItems}
-          selectedItemId={itemDraft?.id ?? null}
-          onSelectItem={(item) => { setItemDraft({ ...item }); setItemPlacing(null); }}
+          selectedItemId={selectedItemId}
+          onSelectItem={(item) => { setSelectedItemId(item.id); setItemPlacing(null); }}
+          onEditItem={(item) => { setSelectedItemId(item.id); setItemDraft({ ...item }); }}
+          onMoveItem={(item, x, y, size) => ctx.saveMapItem({ ...item, x, y, size })}
           onPlace={(x, y) => {
             if (itemPlacing === "new") {
               setItemDraft({ name: "", imageData: "", x, y, size: 72 });
@@ -1576,7 +1734,6 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
           key={`${itemDraft.id ?? "new"}-${itemDraft.x}-${itemDraft.y}`}
           initial={itemDraft}
           onCancel={() => setItemDraft(null)}
-          onMove={() => setItemPlacing("move")}
           onSave={(v) => { ctx.saveMapItem(v); setItemDraft(null); }}
           onDelete={itemDraft.id ? () => { ctx.deleteMapItem(itemDraft.id!); setItemDraft(null); } : undefined}
         />
