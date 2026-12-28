@@ -193,8 +193,8 @@ function FactionBanner({ faction, height = 30 }: { faction: Faction; height?: nu
       height={height}
       draggable={false}
       loading="lazy"
-      className="shrink-0 rounded-md object-cover shadow-sm"
-      style={{ width, height, border: `1.5px solid ${faction.color}` }}
+      className="shrink-0 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+      style={{ width, height }}
     />
   );
 }
@@ -2722,8 +2722,7 @@ function Faccoes({ ctx }: { ctx: Ctx }) {
                       alt={`Bandeira de ${f.name}`}
                       draggable={false}
                       loading="lazy"
-                      className="absolute right-3 top-3 h-28 w-auto rounded-lg object-cover shadow-lg"
-                      style={{ border: `2px solid ${f.color}` }}
+                      className="absolute right-3 top-3 h-28 w-auto object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.55)]"
                     />
                   )}
                   <div className="absolute bottom-2 left-3 right-24">
