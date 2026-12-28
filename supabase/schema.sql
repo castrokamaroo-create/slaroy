@@ -365,6 +365,8 @@ where not exists (
 insert into public.gw_map_items (name, faction, icon, x, y, size)
 select v.name, v.faction, v.icon, v.x, v.y, v.size
 from (values
+  ('Terra da Gênese (Niflheim)','niflheim','territorio',57.9,4.6,34),
+  ('Fronteira de Niflheim','niflheim','territorio',52.5,11.5,34),
   ('Terra da Gênese (Muspelheim)','muspelheim','territorio',21.5,25.5,34),
   ('Fronteira de Muspelheim','muspelheim','territorio',35.3,15.3,34),
   ('Planícies Muspelheim','muspelheim','territorio',31.2,23.1,34),
