@@ -432,3 +432,11 @@ create trigger gw_map_items_sync_territory after insert or update or delete on p
 insert into public.gw_territories(id,name,region,x,y,status) overriding system value select id,name,coalesce(faction,''),x,y,'desconhecida' from public.gw_map_items on conflict(id) do update set name=excluded.name,region=excluded.region,x=excluded.x,y=excluded.y;
 select setval(pg_get_serial_sequence('public.gw_territories','id'),greatest((select coalesce(max(id),1) from public.gw_territories),1));
 notify pgrst,'reload schema';
+
+-- Legião Helheim: todos os membros do clã -VENDETTA- (2026-12-28).
+insert into public.gw_legions (name, commander, objective, color, notes)
+select 'Helheim', '', 'Legião de todos os membros do clã -VENDETTA-.', '#9b59d0', ''
+where not exists (
+  select 1 from public.gw_legions where lower(name) = 'helheim'
+);
+notify pgrst, 'reload schema';

@@ -2190,9 +2190,10 @@ function MemberForm({ ctx, initial, onSave, onCancel, onDelete }: {
   const [name, setName] = useState(initial?.name ?? "");
   const [className, setClassName] = useState(initial?.className ?? "");
   const [level, setLevel] = useState(initial?.level?.toString() ?? "");
-  const [pact, setPact] = useState(initial?.pact ?? "");
+  const defaultLegion = ctx.data.legions.find((l) => l.name.toLowerCase() === "helheim");
+  const [pact, setPact] = useState(initial?.pact ?? "Helheim");
   const [role, setRole] = useState(initial?.role ?? "Membro");
-  const [legionId, setLegionId] = useState(initial?.legionId?.toString() ?? "");
+  const [legionId, setLegionId] = useState(initial?.legionId?.toString() ?? defaultLegion?.id.toString() ?? "");
   const [availability, setAvailability] = useState(initial?.availability ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [active, setActive] = useState(initial?.active ?? 1);
