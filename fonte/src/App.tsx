@@ -1219,6 +1219,7 @@ function useMapView() {
   return {
     view, viewportRef, dragState, zoomAt, goRegion, resetView, focusTerritory,
     onPointerDown, onPointerMove, endPointer,
+    commitView: (v: { scale: number; tx: number; ty: number }) => setView(clampView(v)),
   };
 }
 
@@ -1258,9 +1259,15 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   const pinScreen = 22 * Math.min(1.55, Math.sqrt(view.scale));
   const pinWidth = pinScreen / view.scale;
   const labelFont = (9 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale;
-  const [dragItem, setDragItem] = useState<{ id: number; x: number; y: number; size: number } | null>(null);
-  const [sizeDraft, setSizeDraft] = useState<{ id: number; size: number } | null>(null);
   const [vpSize, setVpSize] = useState({ w: 0, h: 0 });
+  // Posição/tamanho já soltos, aguardando o banco confirmar: evita o
+  // terreno "voltar" entre soltar e o refetch (soltou, colou).
+  const [released, setReleased] = useState<{ id: number; x: number; y: number; size: number } | null>(null);
+  useEffect(() => {
+    if (!released) return;
+    const it = items.find((i) => i.id === released.id);
+    if (it && Math.abs(it.x - released.x) < 0.05 && Math.abs(it.y - released.y) < 0.05 && it.size === released.size) setReleased(null);
+  }, [items, released]);
   useEffect(() => {
     const el = viewportRef.current; if (!el) return;
     const update = () => setVpSize({ w: el.clientWidth, h: el.clientHeight });
@@ -1268,33 +1275,97 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
     const ro = new ResizeObserver(update); ro.observe(el);
     return () => ro.disconnect();
   }, [viewportRef]);
-  const itemGesture = useRef<{ id: number; mode: "move" | "resize"; startX: number; startY: number; origX: number; origY: number; origSize: number; moved: boolean; rect: DOMRect } | null>(null);
+  // Arrastar em tempo real sem trava: durante o gesto nada de
+  // setState/re-render dos 76 terrenos — move só o elemento no DOM
+  // (transform/left/top) e salva uma vez, ao soltar.
+  const itemEls = useRef(new Map<number, HTMLDivElement>());
+  const planeEl = useRef<HTMLDivElement | null>(null);
+  const itemsLayerEl = useRef<HTMLDivElement | null>(null);
+  const itemGesture = useRef<{ id: number; mode: "move" | "resize"; startX: number; startY: number; origX: number; origY: number; origSize: number; curX: number; curY: number; curSize: number; startLeft: number; startTop: number; moved: boolean; rectW: number; rectH: number } | null>(null);
+  const sizeDraft = useRef<{ id: number; size: number } | null>(null);
+  // Terreno não selecionado não captura o gesto: o arrastar continua
+  // sendo pan do mapa. Só um toque/clique sem mover seleciona; depois
+  // de selecionado (e só admin, pois onMoveItem só vem p/ ele) o
+  // arrastar move o terreno.
+  const pendingItemSelect = useRef<{ item: MapItem; startX: number; startY: number } | null>(null);
+  const suppressClearClick = useRef(false);
+  const applyItemSizeDom = (id: number, size: number) => {
+    const el = itemEls.current.get(id); if (!el) return;
+    const circle = Math.min(220, Math.max(30, size * growth));
+    el.style.width = `${circle}px`;
+    const circ = el.querySelector<HTMLElement>("[data-terrain-circle]");
+    if (circ) { circ.style.width = `${circle}px`; circ.style.height = `${circle}px`; circ.style.fontSize = `${circle * 0.52}px`; }
+    const label = el.querySelector<HTMLElement>("[data-terrain-label]");
+    if (label) label.style.fontSize = `${Math.max(11, Math.min(15, circle * 0.24))}px`;
+    const banner = el.querySelector<HTMLElement>("[data-terrain-banner]");
+    if (banner) {
+      banner.style.left = `${-circle * 0.42}px`;
+      const img = banner.querySelector<HTMLElement>("img, span");
+      const h = Math.max(14, circle * 0.62);
+      if (img) { img.style.height = `${h}px`; img.style.width = `${Math.round(h * 0.74)}px`; }
+    }
+    const val = el.querySelector<HTMLElement>("[data-terrain-size]");
+    if (val) val.textContent = `${size}px`;
+  };
   const beginItem = (e: React.PointerEvent, item: MapItem, mode: "move" | "resize") => {
     if (!onMoveItem) return;
     e.stopPropagation(); e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const vp = viewportRef.current; if (!vp) return;
-    const base = vp.getBoundingClientRect();
-    const rect = { width: base.width * view.scale, height: base.height * view.scale } as DOMRect;
-    itemGesture.current = { id: item.id, mode, startX: e.clientX, startY: e.clientY, origX: item.x, origY: item.y, origSize: item.size, moved: false, rect };
-    setDragItem({ id: item.id, x: item.x, y: item.y, size: item.size });
+    const el = itemEls.current.get(item.id);
+    const cur = released?.id === item.id ? released : item;
+    itemGesture.current = {
+      id: item.id, mode, startX: e.clientX, startY: e.clientY,
+      origX: cur.x, origY: cur.y, origSize: cur.size,
+      curX: cur.x, curY: cur.y, curSize: cur.size,
+      startLeft: el ? parseFloat(el.style.left) || 0 : 0,
+      startTop: el ? parseFloat(el.style.top) || 0 : 0,
+      moved: false, rectW: vp.clientWidth * view.scale, rectH: vp.clientHeight * view.scale,
+    };
+    if (el) { el.style.zIndex = "60"; el.style.willChange = "left, top, width"; }
   };
   const moveItemGesture = (e: React.PointerEvent, item: MapItem) => {
     const g = itemGesture.current; if (!g || g.id !== item.id) return;
     e.stopPropagation();
     const dx = e.clientX - g.startX, dy = e.clientY - g.startY;
     if (Math.abs(dx) + Math.abs(dy) > 3) g.moved = true;
-    if (g.mode === "move") setDragItem({ id: item.id, x: Math.min(100, Math.max(0, g.origX + (dx / g.rect.width) * 100)), y: Math.min(100, Math.max(0, g.origY + (dy / g.rect.height) * 100)), size: g.origSize });
-    else setDragItem({ id: item.id, x: g.origX, y: g.origY, size: Math.min(280, Math.max(24, Math.round(g.origSize + dx / growth))) });
+    const el = itemEls.current.get(item.id);
+    if (g.mode === "move") {
+      g.curX = Math.min(100, Math.max(0, g.origX + (dx / g.rectW) * 100));
+      g.curY = Math.min(100, Math.max(0, g.origY + (dy / g.rectH) * 100));
+      if (el) {
+        // left/top na camada (sem tx/ty): acompanha o dedo 1:1.
+        el.style.left = `${(g.curX / 100) * g.rectW}px`;
+        el.style.top = `${(g.curY / 100) * g.rectH}px`;
+      }
+    } else {
+      g.curSize = Math.min(200, Math.max(24, Math.round(g.origSize + dx / growth)));
+      applyItemSizeDom(item.id, g.curSize);
+    }
   };
   const endItemGesture = (e: React.PointerEvent, item: MapItem) => {
     const g = itemGesture.current; if (!g || g.id !== item.id) return;
     e.stopPropagation();
-    const cur = dragItem;
-    itemGesture.current = null; setDragItem(null);
-    if (g.moved && cur) onMoveItem?.(item, Math.round(cur.x * 10) / 10, Math.round(cur.y * 10) / 10, cur.size);
-    else if (!g.moved && g.mode === "move") onSelectItem?.(item);
+    itemGesture.current = null;
+    const el = itemEls.current.get(item.id);
+    if (el) el.style.willChange = "";
+    if (g.moved) {
+      const final = { id: item.id, x: Math.round(g.curX * 10) / 10, y: Math.round(g.curY * 10) / 10, size: g.curSize };
+      setReleased(final);
+      onMoveItem?.(item, final.x, final.y, final.size);
+    } else if (g.mode === "move") onSelectItem?.(item);
   };
+  // Pan do mapa também direto no DOM (transform das duas camadas),
+  // commit no estado só ao soltar: sem re-render durante o arrastar.
+  const panGesture = useRef<{ pointerId: number; lastX: number; lastY: number; tx: number; ty: number; total: number } | null>(null);
+  const applyPanDom = (tx: number, ty: number) => {
+    if (planeEl.current) planeEl.current.style.transform = `translate(${tx}px, ${ty}px) scale(${view.scale})`;
+    if (itemsLayerEl.current) itemsLayerEl.current.style.transform = `translate(${tx}px, ${ty}px)`;
+  };
+  const clampPan = (tx: number, ty: number) => ({
+    tx: Math.min(0, Math.max(vpSize.w - vpSize.w * view.scale, tx)),
+    ty: Math.min(0, Math.max(vpSize.h - vpSize.h * view.scale, ty)),
+  });
   return (
     <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface2)]">
       <div
@@ -1302,17 +1373,47 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
         role="application"
         aria-label="Mapa base dos territórios. Arrasta para navegar e usa os botões de lupa para dar zoom."
         className={`relative aspect-[3840/2170] w-full touch-none select-none ${placing ? "cursor-crosshair" : view.scale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
-        onPointerDown={map.onPointerDown}
-        onPointerMove={map.onPointerMove}
-        onPointerUp={map.endPointer}
-        onPointerCancel={map.endPointer}
+        onPointerDown={(e) => {
+          (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+          panGesture.current = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY, tx: view.tx, ty: view.ty, total: 0 };
+          dragState.current.moved = false;
+        }}
+        onPointerMove={(e) => {
+          const g = panGesture.current;
+          if (!g || g.pointerId !== e.pointerId || view.scale <= 1) return;
+          const dx = e.clientX - g.lastX, dy = e.clientY - g.lastY;
+          g.lastX = e.clientX; g.lastY = e.clientY;
+          g.total += Math.abs(dx) + Math.abs(dy);
+          if (g.total > 4) dragState.current.moved = true;
+          const c = clampPan(g.tx + dx, g.ty + dy);
+          g.tx = c.tx; g.ty = c.ty;
+          applyPanDom(g.tx, g.ty);
+        }}
+        onPointerUp={(e) => {
+          const g = panGesture.current;
+          panGesture.current = null;
+          if (g && (g.tx !== view.tx || g.ty !== view.ty)) map.commitView({ scale: view.scale, tx: g.tx, ty: g.ty });
+          const pending = pendingItemSelect.current;
+          pendingItemSelect.current = null;
+          if (pending && !dragState.current.moved && Math.abs(e.clientX - pending.startX) + Math.abs(e.clientY - pending.startY) <= 5) {
+            suppressClearClick.current = true;
+            onSelectItem?.(pending.item);
+          }
+        }}
+        onPointerCancel={() => {
+          const g = panGesture.current;
+          panGesture.current = null; pendingItemSelect.current = null;
+          if (g) map.commitView({ scale: view.scale, tx: g.tx, ty: g.ty });
+        }}
         onClick={(e) => {
+          if (suppressClearClick.current) { suppressClearClick.current = false; return; }
           if (!dragState.current.moved && !(e.target as HTMLElement).closest("[data-map-item]")) onClearItemSelection?.();
         }}
       >
         <div
+          ref={planeEl}
           data-map-plane
-          className="absolute inset-0"
+          className="absolute inset-0 will-change-transform"
           style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`, transformOrigin: "0 0" }}
           onClick={(e) => {
             if (dragState.current.moved || !placing || !onPlace) return;
@@ -1383,45 +1484,50 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
             );
           })}
         </div>
+        <div ref={itemsLayerEl} className="pointer-events-none absolute inset-0 will-change-transform" style={{ transform: `translate(${view.tx}px, ${view.ty}px)` }}>
           {items.map((item) => {
-            const pos = dragItem?.id === item.id ? dragItem : item;
-            const selected = selectedItemId === item.id || dragItem?.id === item.id;
+            const pos = released?.id === item.id ? released : item;
+            const selected = selectedItemId === item.id;
             const faction = factions.find((f) => f.slug === item.faction) ?? null;
             const emoji = TERRAIN_ICONS.find((i) => i.id === item.icon)?.emoji ?? "⛺";
-            const effSize = sizeDraft?.id === item.id ? sizeDraft.size : pos.size;
+            const effSize = pos.size;
             const circle = Math.min(220, Math.max(30, effSize * growth));
-            const screenX = view.tx + (pos.x / 100) * vpSize.w * view.scale;
+            const screenX = (pos.x / 100) * vpSize.w * view.scale;
             const screenY = view.ty + (pos.y / 100) * vpSize.h * view.scale;
             return (
-            <div key={`item-${item.id}`} data-map-item role={onMoveItem ? "button" : undefined}
+            <div key={`item-${item.id}`} ref={(el) => { if (el) itemEls.current.set(item.id, el); else itemEls.current.delete(item.id); }} data-map-item role={onMoveItem ? "button" : undefined}
               aria-label={item.name || "Terreno"} title={onMoveItem ? `${item.name} — arrasta p/ mover, canto ↘ tamanho, ✎ editar` : item.name}
-              onPointerDown={(e) => beginItem(e, item, "move")} onPointerMove={(e) => moveItemGesture(e, item)}
+              onPointerDown={(e) => {
+                if (!onMoveItem) return;
+                if (selected) beginItem(e, item, "move");
+                else pendingItemSelect.current = { item, startX: e.clientX, startY: e.clientY };
+              }} onPointerMove={(e) => moveItemGesture(e, item)}
               onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
-              onClick={(e) => e.stopPropagation()}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none select-none ${onMoveItem ? "cursor-grab active:cursor-grabbing" : ""}`}
-              style={{ left: screenX, top: screenY, width: circle, zIndex: selected ? 40 : 25 }}>
-              <span className="relative mx-auto flex items-center justify-center rounded-full bg-white shadow-md"
+              onClick={(e) => { if (selected) e.stopPropagation(); }}
+              className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 touch-none select-none ${onMoveItem && selected ? "cursor-grab active:cursor-grabbing" : onMoveItem ? "cursor-pointer" : ""}`}
+              style={{ left: screenX, top: (pos.y / 100) * vpSize.h * view.scale, width: circle, zIndex: selected ? 40 : 25 }}>
+              <span data-terrain-circle className={`relative mx-auto flex items-center justify-center rounded-full bg-white shadow-md ${onMoveItem ? "pointer-events-auto" : ""}`}
                 style={{ width: circle, height: circle, border: selected ? "3px solid #0891b2" : "2px solid rgba(15,23,42,.25)", fontSize: circle * 0.52, lineHeight: 1 }}>
                 <span aria-hidden style={{ fontFamily: "\"Apple Color Emoji\", \"Segoe UI Emoji\", \"Noto Color Emoji\", sans-serif", textRendering: "optimizeLegibility" }}>{emoji}</span>
-                {faction && <span className="absolute top-1/2 -translate-y-1/2" style={{ left: -circle * 0.42 }}><FactionBanner faction={faction} height={Math.max(14, circle * 0.62)} /></span>}
+                {faction && <span data-terrain-banner className="absolute top-1/2 -translate-y-1/2" style={{ left: -circle * 0.42 }}><FactionBanner faction={faction} height={Math.max(14, circle * 0.62)} /></span>}
               </span>
-              {item.name && <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 block w-max max-w-[min(240px,72vw)] -translate-x-1/2 whitespace-normal break-words rounded-md bg-white px-2 py-1 text-center font-semibold leading-snug text-black shadow-md ring-1 ring-black/10"
+              {item.name && <span data-terrain-label className="pointer-events-none absolute left-1/2 top-full mt-1.5 block w-max max-w-[min(240px,72vw)] -translate-x-1/2 whitespace-normal break-words rounded-md bg-white px-2 py-1 text-center font-semibold leading-snug text-black shadow-md ring-1 ring-black/10"
                 style={{ fontSize: Math.max(11, Math.min(15, circle * 0.24)) }}>{item.name}</span>}
               {onMoveItem && selected && (
-                <span className={`absolute left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/95 p-1 shadow-lg ring-1 ring-black/15 ${screenY < 110 ? "top-full mt-16" : "bottom-full mb-2"}`}
+                <span className={`pointer-events-auto absolute left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/95 p-1 shadow-lg ring-1 ring-black/15 ${screenY < 110 ? "top-full mt-16" : "bottom-full mb-2"}`}
                   onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
                   <button type="button" aria-label="Diminuir terreno" title="Diminuir"
-                    onClick={() => { const ns = Math.max(24, effSize - 8); setSizeDraft(null); onMoveItem(item, item.x, item.y, ns); }}
+                    onClick={() => { const ns = Math.max(24, effSize - 8); setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); }}
                     className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-slate-100 p-0 text-lg font-black text-slate-800">−</button>
                   <input type="range" min={24} max={200} step={2} value={effSize} aria-label="Tamanho do terreno"
                     className="w-24 accent-cyan-700"
-                    onChange={(e) => setSizeDraft({ id: item.id, size: Number(e.target.value) })}
-                    onPointerUp={() => { if (sizeDraft?.id === item.id) { onMoveItem(item, item.x, item.y, sizeDraft.size); setSizeDraft(null); } }}
-                    onBlur={() => { if (sizeDraft?.id === item.id) { onMoveItem(item, item.x, item.y, sizeDraft.size); setSizeDraft(null); } }} />
+                    onChange={(e) => { const ns = Number(e.target.value); sizeDraft.current = { id: item.id, size: ns }; applyItemSizeDom(item.id, ns); }}
+                    onPointerUp={() => { if (sizeDraft.current?.id === item.id) { const ns = sizeDraft.current.size; sizeDraft.current = null; setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); } }}
+                    onBlur={() => { if (sizeDraft.current?.id === item.id) { const ns = sizeDraft.current.size; sizeDraft.current = null; setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); } }} />
                   <button type="button" aria-label="Aumentar terreno" title="Aumentar"
-                    onClick={() => { const ns = Math.min(200, effSize + 8); setSizeDraft(null); onMoveItem(item, item.x, item.y, ns); }}
+                    onClick={() => { const ns = Math.min(200, effSize + 8); setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); }}
                     className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-slate-100 p-0 text-lg font-black text-slate-800">+</button>
-                  <span className="min-w-10 text-center text-xs font-bold text-slate-700">{effSize}px</span>
+                  <span data-terrain-size className="min-w-10 text-center text-xs font-bold text-slate-700">{effSize}px</span>
                   {onEditItem && <button type="button" aria-label="Editar terreno" title="Editar terreno"
                     onClick={() => onEditItem(item)}
                     className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-cyan-600 p-0 text-sm text-white">✎</button>}
@@ -1431,6 +1537,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                     className="flex h-8 w-8 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-slate-100 text-sm font-black text-slate-800">↘</span>
                 </span>)}
             </div>); })}
+        </div>
       </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1.5">
         <Btn variant="chip" ariaLabel="Aproximar mapa" onClick={() => zoomAt(1.4)}><ZoomIn size={16} /></Btn>
@@ -1536,7 +1643,7 @@ function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: stri
       onEditItem={ctx.isMapAdmin ? (item) => { setSelectedItemId(item.id); setDraft({ ...item }); } : undefined}
       onMoveItem={ctx.isMapAdmin ? (item, x, y, size) => ctx.saveMapItem({ ...item, x, y, size }) : undefined}
       onClearItemSelection={() => { setSelectedItemId(null); setDraft(null); }} />
-    <p className="text-[13px] text-[var(--dim)]">{ctx.isMapAdmin ? "Mapa limpo. Adiciona os terrenos manualmente, arrasta para posicionar e usa o canto ↘ ou o slider para aumentar/diminuir." : "Mapa limpo: só o admin adiciona, move ou remove terrenos. Você pode navegar e dar zoom."} {data.mapItems.length} terreno(s) no mapa.</p>
+    <p className="text-[13px] text-[var(--dim)]">{ctx.isMapAdmin ? "Arrasta em qualquer lugar para navegar no mapa. Toca num terreno para selecionar e arrasta o selecionado para posicionar; canto ↘ ou slider aumenta/diminui. Clicar fora fecha a edição." : "Mapa limpo: só o admin adiciona, move ou remove terrenos. Você pode navegar e dar zoom."} {data.mapItems.length} terreno(s) no mapa.</p>
     {draft && ctx.isMapAdmin && <MapItemForm key={`${draft.id ?? "new"}-${draft.x}-${draft.y}`} initial={draft} factions={data.factions} onCancel={() => setDraft(null)}
       onSave={(v) => { ctx.saveMapItem(v); setDraft(null); }}
       onDelete={draft.id ? () => { ctx.deleteMapItem(draft.id!); setDraft(null); setSelectedItemId(null); } : undefined} />}
