@@ -106,6 +106,9 @@ function normalizeClass(name: string): string {
   return name.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 }
 
+function terrainEmoji(icon?: string): string {
+  return ({ cidade: "🏰", territorio: "⛺", ponte: "🛣️", trono: "🌳" } as Record<string,string>)[icon ?? ""] ?? "⛺";
+}
 function classIcon(className: string): string | null {
   const found = CLASSES.find((c) => normalizeClass(c.name) === normalizeClass(className));
   return found?.icon ?? null;
@@ -203,12 +206,12 @@ function FactionBanner({ faction, height = 30 }: { faction: Faction; height?: nu
 function TerritoryTarget({ data, id, width = 56 }: { data: State; id: number | null; width?: number }) {
   const t = id ? data.territories.find((x) => x.id === id) : undefined;
   const item = id ? data.mapItems.find((x) => x.id === id) : undefined;
-  if (!t && item) return <span className="inline-flex items-center gap-2 align-middle"><strong>{item.name}</strong>{item.faction ? <span className="text-[var(--dim)]">{item.faction}</span> : null}</span>;
+  if (!t && item) return <span className="inline-flex items-center gap-2 align-middle"><span aria-hidden>{terrainEmoji(item.icon)}</span><strong>{item.name}</strong>{item.faction ? <span className="text-[var(--dim)]">{item.faction}</span> : null}</span>;
   if (!t) return <span className="text-[var(--dim)]">sem destino definido</span>;
   return (
     <span className="inline-flex items-center gap-2 align-middle">
       <TerritoryThumb territory={t} width={width} />
-      <strong>{t.name}</strong>
+      <span aria-hidden>{terrainEmoji(item?.icon)}</span><strong>{t.name}</strong>
       {t.level ? <span className="text-[var(--dim)]">Nv. {t.level}</span> : null}
     </span>
   );
@@ -687,7 +690,7 @@ interface Ctx {
 
 function territoryName(data: State, id: number | null): string {
   if (!id) return "—";
-  return data.mapItems.find((t) => t.id === id)?.name ?? data.territories.find((t) => t.id === id)?.name ?? "—";
+  const item=data.mapItems.find((t) => t.id === id); return item ? `${terrainEmoji(item.icon)} ${item.name}` : data.territories.find((t) => t.id === id)?.name ?? "—";
 }
 
 // Para onde levar um suprimento: cidade do mapa + complemento livre.
@@ -841,7 +844,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                     return (
                       <li key={t.id} className="flex flex-wrap items-center gap-2">
                         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color }} />
-                        <strong>{t.name}</strong>
+                        <span aria-hidden>{terrainEmoji(item?.icon)}</span><strong>{t.name}</strong>
                         <span aria-hidden className="text-[var(--dim)]">→</span>
                         <TerritoryTarget data={data} id={t.targetTerritoryId} width={52} />
                         <span className="text-[var(--dim)]">
@@ -865,7 +868,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span className="inline-flex items-center gap-2">
                     <TerritoryThumb territory={t} width={56} />
-                    <span>🎯 <strong>{t.name}</strong>{t.level ? ` · Nv. ${t.level}` : ""} · {t.region}</span>
+                    <span>🎯 <span aria-hidden>{terrainEmoji(item?.icon)}</span><strong>{t.name}</strong>{t.level ? ` · Nv. ${t.level}` : ""} · {t.region}</span>
                   </span>
                   <span className="rounded-full px-2 py-0.5 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[t.status] }}>
                     {STATUS_LABEL[t.status]}{t.owner ? ` · ${t.owner}` : ""}
@@ -2054,7 +2057,7 @@ function BattleForm({ ctx, initial, onSave, onCancel, onDelete }: {
     <>
       <option value="">— nenhum —</option>
       {[...data.mapItems].filter((t)=>!data.settings.kingdom || normalizeClass(t.faction)!==normalizeClass(data.settings.kingdom)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => (
-        <option key={t.id} value={t.id}>{t.name}{t.faction ? ` — ${t.faction}` : ""}</option>
+        <option key={t.id} value={t.id}>{terrainEmoji(t.icon)} {t.name}{t.faction ? ` — ${t.faction}` : ""}</option>
       ))}
     </>
   );
@@ -2384,7 +2387,7 @@ function LegionForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Cidade-alvo">
           <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
             <option value="">— nenhuma —</option>
-            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{t.name}{t.faction ? ` — ${t.faction}` : ""}</option>)}
+            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{terrainEmoji(t.icon)} {t.name}{t.faction ? ` — ${t.faction}` : ""}</option>)}
           </select>
         </Field>
         <Field label="Cor da legião"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="!h-11 !p-1" /></Field>
@@ -2675,7 +2678,7 @@ function TeamForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Cidade de destino (para onde ir)">
           <select value={targetId} onChange={(e) => setTargetId(e.target.value)}>
             <option value="">— nenhuma —</option>
-            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{t.name}{t.faction ? ` — ${t.faction}` : ""}</option>)}
+            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{terrainEmoji(t.icon)} {t.name}{t.faction ? ` — ${t.faction}` : ""}</option>)}
           </select>
         </Field>
         <Field label="Cor da equipe"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="!h-11 !p-1" /></Field>
@@ -2798,7 +2801,7 @@ function SupplyForm({ ctx, initial, onSave, onCancel, onDelete }: {
         <Field label="Levar para (cidade do mapa)">
           <select value={destinationTerritoryId} onChange={(e) => setDestinationTerritoryId(e.target.value)}>
             <option value="">— sem cidade definida —</option>
-            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{t.name}{t.faction ? ` (${t.faction})` : ""}</option>)}
+            {[...ctx.data.mapItems].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")).map((t) => <option key={t.id} value={t.id}>{terrainEmoji(t.icon)} {t.name}{t.faction ? ` (${t.faction})` : ""}</option>)}
           </select>
         </Field>
         <Field label="Destino (complemento)">
