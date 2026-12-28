@@ -1258,13 +1258,23 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   const pinWidth = pinScreen / view.scale;
   const labelFont = (9 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale;
   const [dragItem, setDragItem] = useState<{ id: number; x: number; y: number; size: number } | null>(null);
+  const [sizeDraft, setSizeDraft] = useState<{ id: number; size: number } | null>(null);
+  const [vpSize, setVpSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = viewportRef.current; if (!el) return;
+    const update = () => setVpSize({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const ro = new ResizeObserver(update); ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewportRef]);
   const itemGesture = useRef<{ id: number; mode: "move" | "resize"; startX: number; startY: number; origX: number; origY: number; origSize: number; moved: boolean; rect: DOMRect } | null>(null);
   const beginItem = (e: React.PointerEvent, item: MapItem, mode: "move" | "resize") => {
     if (!onMoveItem) return;
     e.stopPropagation(); e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const parent = (e.currentTarget as HTMLElement).closest("[data-map-plane]") as HTMLElement | null;
-    const rect = parent?.getBoundingClientRect(); if (!rect) return;
+    const vp = viewportRef.current; if (!vp) return;
+    const base = vp.getBoundingClientRect();
+    const rect = { width: base.width * view.scale, height: base.height * view.scale } as DOMRect;
     itemGesture.current = { id: item.id, mode, startX: e.clientX, startY: e.clientY, origX: item.x, origY: item.y, origSize: item.size, moved: false, rect };
     setDragItem({ id: item.id, x: item.x, y: item.y, size: item.size });
   };
@@ -1368,12 +1378,16 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
               </button>
             );
           })}
+        </div>
           {items.map((item) => {
             const pos = dragItem?.id === item.id ? dragItem : item;
             const selected = selectedItemId === item.id || dragItem?.id === item.id;
             const faction = factions.find((f) => f.slug === item.faction) ?? null;
             const emoji = TERRAIN_ICONS.find((i) => i.id === item.icon)?.emoji ?? "⛺";
-            const circle = Math.min(120, Math.max(28, pos.size * growth)) / view.scale;
+            const effSize = sizeDraft?.id === item.id ? sizeDraft.size : pos.size;
+            const circle = Math.min(220, Math.max(30, effSize * growth));
+            const screenX = view.tx + (pos.x / 100) * vpSize.w * view.scale;
+            const screenY = view.ty + (pos.y / 100) * vpSize.h * view.scale;
             return (
             <div key={`item-${item.id}`} role={onMoveItem ? "button" : undefined}
               aria-label={item.name || "Terreno"} title={onMoveItem ? `${item.name} — arrasta p/ mover, canto ↘ tamanho, ✎ editar` : item.name}
@@ -1381,27 +1395,38 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
               onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
               onClick={(e) => e.stopPropagation()}
               className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none select-none ${onMoveItem ? "cursor-grab active:cursor-grabbing" : ""}`}
-              style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: circle, zIndex: selected ? 40 : 25 }}>
+              style={{ left: screenX, top: screenY, width: circle, zIndex: selected ? 40 : 25 }}>
               <span className="relative mx-auto flex items-center justify-center rounded-full bg-white shadow-md"
                 style={{ width: circle, height: circle, border: selected ? "3px solid #0891b2" : "2px solid rgba(15,23,42,.25)", fontSize: circle * 0.52, lineHeight: 1 }}>
-                <span aria-hidden>{emoji}</span>
+                <span aria-hidden style={{ fontFamily: "\"Apple Color Emoji\", \"Segoe UI Emoji\", \"Noto Color Emoji\", sans-serif", textRendering: "optimizeLegibility" }}>{emoji}</span>
                 {faction && <span className="absolute top-1/2 -translate-y-1/2" style={{ left: -circle * 0.42 }}><FactionBanner faction={faction} height={Math.max(14, circle * 0.62)} /></span>}
               </span>
-              {item.name && <span className="pointer-events-none absolute left-1/2 top-full mt-1 w-max max-w-[180px] -translate-x-1/2 whitespace-nowrap rounded bg-white px-1.5 py-0.5 text-center font-semibold leading-tight text-black shadow"
-                style={{ fontSize: Math.max(labelFont, 9 / view.scale) }}>{item.name}</span>}
-              {onMoveItem && selected && onEditItem && (
-                <button type="button" aria-label="Editar terreno" title="Editar terreno" onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); onEditItem(item); }}
-                  className="absolute -right-2 -top-2 flex h-5 w-5 !min-h-0 p-0 items-center justify-center rounded-full border-2 border-white bg-cyan-600 text-[10px] text-white shadow"
-                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "top right" }}>✎</button>)}
+              {item.name && <span className="pointer-events-none absolute left-1/2 top-full mt-1.5 block w-max max-w-[min(240px,72vw)] -translate-x-1/2 whitespace-normal break-words rounded-md bg-white px-2 py-1 text-center font-semibold leading-snug text-black shadow-md ring-1 ring-black/10"
+                style={{ fontSize: Math.max(11, Math.min(15, circle * 0.24)) }}>{item.name}</span>}
               {onMoveItem && selected && (
-                <span aria-label="Arrastar para aumentar ou diminuir" title="Arrastar: tamanho"
-                  onPointerDown={(e) => beginItem(e, item, "resize")} onPointerMove={(e) => moveItemGesture(e, item)}
-                  onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
-                  className="absolute -bottom-2 -right-2 flex h-5 w-5 cursor-nwse-resize touch-none items-center justify-center rounded-full border-2 border-white bg-cyan-600 text-[10px] font-black text-white shadow"
-                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "bottom right" }}>↘</span>)}
+                <span className={`absolute left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/95 p-1 shadow-lg ring-1 ring-black/15 ${screenY < 110 ? "top-full mt-16" : "bottom-full mb-2"}`}
+                  onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+                  <button type="button" aria-label="Diminuir terreno" title="Diminuir"
+                    onClick={() => { const ns = Math.max(24, effSize - 8); setSizeDraft(null); onMoveItem(item, item.x, item.y, ns); }}
+                    className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-slate-100 p-0 text-lg font-black text-slate-800">−</button>
+                  <input type="range" min={24} max={200} step={2} value={effSize} aria-label="Tamanho do terreno"
+                    className="w-24 accent-cyan-700"
+                    onChange={(e) => setSizeDraft({ id: item.id, size: Number(e.target.value) })}
+                    onPointerUp={() => { if (sizeDraft?.id === item.id) { onMoveItem(item, item.x, item.y, sizeDraft.size); setSizeDraft(null); } }}
+                    onBlur={() => { if (sizeDraft?.id === item.id) { onMoveItem(item, item.x, item.y, sizeDraft.size); setSizeDraft(null); } }} />
+                  <button type="button" aria-label="Aumentar terreno" title="Aumentar"
+                    onClick={() => { const ns = Math.min(200, effSize + 8); setSizeDraft(null); onMoveItem(item, item.x, item.y, ns); }}
+                    className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-slate-100 p-0 text-lg font-black text-slate-800">+</button>
+                  <span className="min-w-10 text-center text-xs font-bold text-slate-700">{effSize}px</span>
+                  {onEditItem && <button type="button" aria-label="Editar terreno" title="Editar terreno"
+                    onClick={() => onEditItem(item)}
+                    className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-cyan-600 p-0 text-sm text-white">✎</button>}
+                  <span aria-label="Arrastar para aumentar ou diminuir" title="Arrastar: tamanho"
+                    onPointerDown={(e) => beginItem(e, item, "resize")} onPointerMove={(e) => moveItemGesture(e, item)}
+                    onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
+                    className="flex h-8 w-8 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-slate-100 text-sm font-black text-slate-800">↘</span>
+                </span>)}
             </div>); })}
-        </div>
       </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1.5">
         <Btn variant="chip" ariaLabel="Aproximar mapa" onClick={() => zoomAt(1.4)}><ZoomIn size={16} /></Btn>
@@ -1452,7 +1477,7 @@ function MapItemForm({ initial, factions, onSave, onCancel, onDelete }: {
             <span className="relative flex items-center justify-center rounded-full bg-white shadow-md" style={{ width: size, height: size, fontSize: size * 0.52, border: "2px solid rgba(15,23,42,.25)" }}>
               {emoji}{chosenFaction && <span className="absolute top-1/2 -translate-y-1/2" style={{ left: -size * 0.42 }}><FactionBanner faction={chosenFaction} height={Math.max(16, size * 0.62)} /></span>}
             </span>
-            <span className="mt-1 rounded bg-white px-2 py-0.5 text-center text-sm font-semibold text-black shadow">{name.trim() || "Nome do terreno"}</span>
+            <span className="mt-1.5 block w-max max-w-[min(280px,80vw)] whitespace-normal break-words rounded-md bg-white px-2.5 py-1 text-center text-sm font-semibold leading-snug text-black shadow-md ring-1 ring-black/10">{name.trim() || "Nome do terreno"}</span>
           </div>
           <Field label="1. Nome do terreno *"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" autoFocus /></Field>
           <Field label="2. Facção">
@@ -1470,7 +1495,13 @@ function MapItemForm({ initial, factions, onSave, onCancel, onDelete }: {
                 </button>))}
             </div>
           </Field>
-          <Field label={`Tamanho: ${size}px`}><input type="range" min={32} max={120} step={2} value={size} aria-label="Tamanho do terreno" onChange={(e) => setSize(Number(e.target.value))} /></Field>
+          <Field label={`Tamanho: ${size}px`}>
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Diminuir tamanho" onClick={() => setSize((v) => Math.max(24, v - 8))} className="flex h-10 w-10 shrink-0 !min-h-0 items-center justify-center rounded-full bg-[var(--surface2)] p-0 text-xl font-black">−</button>
+              <input type="range" min={24} max={200} step={2} value={size} aria-label="Tamanho do terreno" className="min-w-0 flex-1" onChange={(e) => setSize(Number(e.target.value))} />
+              <button type="button" aria-label="Aumentar tamanho" onClick={() => setSize((v) => Math.min(200, v + 8))} className="flex h-10 w-10 shrink-0 !min-h-0 items-center justify-center rounded-full bg-[var(--surface2)] p-0 text-xl font-black">+</button>
+            </div>
+          </Field>
           {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <Btn variant="primary" type="submit"><Check size={16} /> {initial.id ? "Salvar terreno" : "Adicionar ao mapa"}</Btn>
