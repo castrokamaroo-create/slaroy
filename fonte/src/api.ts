@@ -4,7 +4,6 @@
 // Sem config preenchido, mostra demonstração pública com os territórios
 // e facções de referência, sem salvar nada.
 
-import seedTerritories from "./seedTerritories.json";
 import seedFactions from "./seedFactions.json";
 
 declare global {
@@ -40,8 +39,8 @@ const DEFAULT_GUIDE = [
 
 // ---------- tipos (iguais aos do Space) ----------
 export interface Access {
-  isGuerra: boolean; isOwner: boolean; loggedIn: boolean;
-  pendingRequest: boolean; name: string;
+  isGuerra: boolean; isOwner: boolean; isMapAdmin: boolean; loggedIn: boolean;
+  pendingRequest: boolean; name: string; email: string;
 }
 export interface Settings {
   guildName: string; kingdom: string; battleDays: string;
@@ -96,7 +95,7 @@ export interface ChecklistItem {
   id: number; battleId: number; text: string; done: number; sort: number;
 }
 export interface MapItem {
-  id: number; name: string; imageData: string;
+  id: number; name: string; faction: string; icon: string;
   x: number; y: number; size: number;
 }
 export interface Faction {
@@ -260,25 +259,10 @@ async function deleteRow(table: string, id: number): Promise<{ ok: true }> {
   return { ok: true };
 }
 
-// Itens manuais do mapa: Supabase (gw_map_items) quando a tabela
-// existe; senao localStorage deste aparelho (editor funciona ja,
-// antes de rodar o SQL novo). Ids locais sao negativos.
-const MAP_ITEMS_KEY = "guerras-map-items-v1";
-function localMapItems(): MapItem[] {
-  try { return JSON.parse(localStorage.getItem(MAP_ITEMS_KEY) ?? "[]") as MapItem[]; }
-  catch { return []; }
-}
-function storeLocalMapItems(items: MapItem[]) {
-  try { localStorage.setItem(MAP_ITEMS_KEY, JSON.stringify(items)); } catch { /* sem storage */ }
-}
-function mergeMapItems(remote: MapItem[]): MapItem[] {
-  return [...remote, ...localMapItems().filter((i) => i.id < 0)];
-}
-
 // ---------- estado ----------
 function demoState(): State {
   return {
-    access: { isGuerra: false, isOwner: false, loggedIn: false, pendingRequest: false, name: "" },
+    access: { isGuerra: false, isOwner: false, isMapAdmin: false, loggedIn: false, pendingRequest: false, name: "", email: "" },
     guerraMembers: [], guerraRequests: [], cadastrados: [],
     settings: {
       guildName: "-VENDETTA-", kingdom: "", battleDays: "3,6,0",
@@ -286,12 +270,9 @@ function demoState(): State {
       guideText: "", seeded: 4,
     },
     members: [], legions: [],
-    territories: (seedTerritories as any[]).map((t, i) => ({
-      id: i + 1, name: t.name, level: t.level, region: t.region, owner: "",
-      status: "desconhecida" as const, priority: 0, x: t.x, y: t.y, defender: "", notes: "", imageData: "", imageSize: 96,
-    })),
+    territories: [],
     battles: [], presence: [], supplies: [], teams: [], teamSlots: [],
-    diplomacy: [], checklist: [], mapItems: localMapItems(),
+    diplomacy: [], checklist: [], mapItems: [],
     factions: (seedFactions as any[]).map((f, i) => ({
       id: i + 1, slug: f.slug, name: f.name, god: f.god, epithet: "",
       color: f.color, description: "", notes: "", sort: f.sort,
@@ -314,9 +295,12 @@ async function getState(): Promise<State> {
   }
   const role: string = profile?.role ?? "";
   const isGuerra = role === "guerra" || role === "admin";
+  const email = (profile?.email || session?.user?.email || "").toLowerCase();
   const access: Access = {
     isGuerra,
     isOwner: role === "admin",
+    isMapAdmin: email === "castro.kamaroo@gmail.com",
+    email,
     loggedIn: Boolean(session),
     pendingRequest: Boolean(session) && role === "general",
     name: profile?.nick || profile?.email || session?.user?.email || "",
@@ -355,7 +339,7 @@ async function getState(): Promise<State> {
       teams: teams.map((r: any) => rowToCamel<Team>(r, { notes: "" })),
       teamSlots: [], diplomacy: [], checklist: [],
       factions: factions.map((r: any) => rowToCamel<Faction>(r, { epithet: "", description: "", notes: "" })),
-      mapItems: mergeMapItems((mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", imageData: "", size: 64 }))),
+      mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
     };
   }
 
@@ -405,7 +389,7 @@ async function getState(): Promise<State> {
     diplomacy: diplomacy.map((r: any) => rowToCamel<Diplomacy>(r, {})),
     checklist: checklist.map((r: any) => rowToCamel<ChecklistItem>(r, {})),
     factions: factions.map((r: any) => rowToCamel<Faction>(r, {})),
-    mapItems: mergeMapItems((mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", imageData: "", size: 64 }))),
+    mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
   };
 }
 
@@ -414,16 +398,6 @@ export const api = {
 
   async seedReference(_args: Record<string, never>): Promise<{ seeded: boolean; count: number }> {
     requireConfigured();
-    const existing = await rest("gw_territories", { query: "select=id&limit=1" });
-    let added = 0;
-    if (!existing?.length) {
-      const rows = (seedTerritories as any[]).map((t) => ({
-        name: t.name, level: t.level, region: t.region, x: t.x, y: t.y,
-        notes: t.notes ?? "", status: "desconhecida",
-      }));
-      await rest("gw_territories", { method: "POST", body: rows, prefer: "return=minimal" });
-      added = rows.length;
-    }
     await rest("gw_factions", {
       method: "POST",
       query: "on_conflict=slug",
@@ -436,7 +410,7 @@ export const api = {
     await rest("gw_settings", {
       method: "PATCH", query: "id=eq.1", body: { seeded: 4 }, prefer: "return=minimal",
     });
-    return { seeded: true, count: added };
+    return { seeded: true, count: 0 };
   },
 
   saveFaction: (a: { id: number; name: string; god: string; epithet: string; color: string; description: string; notes: string }) =>
@@ -454,27 +428,9 @@ export const api = {
   saveTerritory: (a: { id?: number; name: string; level: number | null; region: string; owner: string; status: Territory["status"]; priority: number; x: number; y: number; defender: string; notes: string; imageData: string; imageSize: number }) =>
     saveRow("gw_territories", a),
   deleteTerritory: (a: { id: number }) => deleteRow("gw_territories", a.id),
-  async saveMapItem(a: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) {
-    if (SUPABASE_CONFIGURED && (!a.id || a.id > 0)) {
-      try { return await saveRow("gw_map_items", a); }
-      catch { /* tabela ainda nao criada: cai para local */ }
-    }
-    const items = localMapItems();
-    if (a.id && a.id < 0) {
-      storeLocalMapItems(items.map((i) => (i.id === a.id ? { ...a, id: a.id } : i)));
-      return { id: a.id };
-    }
-    const id = Math.min(0, ...items.map((i) => i.id)) - 1;
-    storeLocalMapItems([...items, { ...a, id }]);
-    return { id };
-  },
-  async deleteMapItem(a: { id: number }) {
-    if (a.id < 0 || !SUPABASE_CONFIGURED) {
-      storeLocalMapItems(localMapItems().filter((i) => i.id !== a.id));
-      return { ok: true as const };
-    }
-    return deleteRow("gw_map_items", a.id);
-  },
+  saveMapItem: (a: { id?: number; name: string; faction: string; icon: string; x: number; y: number; size: number }) =>
+    saveRow("gw_map_items", a),
+  deleteMapItem: (a: { id: number }) => deleteRow("gw_map_items", a.id),
   saveBattle: (a: { id?: number; title: string; startsAt: string; endsAt: string; targetId: number | null; secondaryTargetId: number | null; meetingPoint: string; strategy: string; planB: string; status: Battle["status"]; result: string; lessons: string }) =>
     saveRow("gw_battles", a),
   deleteBattle: (a: { id: number }) => deleteRow("gw_battles", a.id),

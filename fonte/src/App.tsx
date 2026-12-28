@@ -414,7 +414,7 @@ export function App() {
   const onError = (e: unknown) => setNotice(e instanceof Error ? e.message : "Não deu para salvar. Tenta de novo.");
   const done = (msg: string) => () => { setNotice(msg); invalidate(); };
 
-  const seed = useMutation({ mutationFn: () => api.seedReference({}), onSuccess: done("Territórios e facções dos reinos carregados."), onError });
+  const seed = useMutation({ mutationFn: () => api.seedReference({}), onSuccess: done("Facções dos reinos carregadas."), onError });
   const saveFaction = useMutation({ mutationFn: (a: Parameters<typeof api.saveFaction>[0]) => api.saveFaction(a), onSuccess: done("Facção salva."), onError });
   const saveSettings = useMutation({ mutationFn: (a: Parameters<typeof api.saveSettings>[0]) => api.saveSettings(a), onSuccess: done("Ajustes salvos."), onError });
   const saveMember = useMutation({ mutationFn: (a: Parameters<typeof api.saveMember>[0]) => api.saveMember(a), onSuccess: done("Membro salvo."), onError });
@@ -423,8 +423,8 @@ export function App() {
   const deleteLegion = useMutation({ mutationFn: (id: number) => api.deleteLegion({ id }), onSuccess: done("Legião removida."), onError });
   const saveTerritory = useMutation({ mutationFn: (a: Parameters<typeof api.saveTerritory>[0]) => api.saveTerritory(a), onSuccess: done("Território salvo."), onError });
   const deleteTerritory = useMutation({ mutationFn: (id: number) => api.deleteTerritory({ id }), onSuccess: done("Território removido."), onError });
-  const saveMapItem = useMutation({ mutationFn: (a: Parameters<typeof api.saveMapItem>[0]) => api.saveMapItem(a), onSuccess: done("Item do mapa salvo."), onError });
-  const deleteMapItem = useMutation({ mutationFn: (id: number) => api.deleteMapItem({ id }), onSuccess: done("Item do mapa removido."), onError });
+  const saveMapItem = useMutation({ mutationFn: (a: Parameters<typeof api.saveMapItem>[0]) => api.saveMapItem(a), onSuccess: done("Terreno salvo."), onError });
+  const deleteMapItem = useMutation({ mutationFn: (id: number) => api.deleteMapItem({ id }), onSuccess: done("Terreno removido."), onError });
   const saveBattle = useMutation({ mutationFn: (a: Parameters<typeof api.saveBattle>[0]) => api.saveBattle(a), onSuccess: done("Batalha salva."), onError });
   const deleteBattle = useMutation({ mutationFn: (id: number) => api.deleteBattle({ id }), onSuccess: done("Batalha removida."), onError });
   const setPresence = useMutation({ mutationFn: (a: Parameters<typeof api.setPresence>[0]) => api.setPresence(a), onSuccess: invalidate, onError });
@@ -501,7 +501,7 @@ export function App() {
 
   const ctx: Ctx = {
     data, now, nextBattle, go: setTab,
-    isGuerra,
+    isGuerra, isMapAdmin: data.access.isMapAdmin,
     present: [],
     youId: currentUserId(),
     requestGuerra: (nick: string) => requestGuerra.mutate(nick),
@@ -644,7 +644,7 @@ interface Ctx {
   now: Date;
   nextBattle: Battle | null;
   go: (t: Tab) => void;
-  isGuerra: boolean;
+  isGuerra: boolean; isMapAdmin: boolean;
   present: ReadonlyArray<{ id: string; name: string | null; role: string; owner: boolean }>;
   youId: string | null;
   requestGuerra: (nick: string) => void;
@@ -760,15 +760,6 @@ function Hoje({ ctx }: { ctx: Ctx }) {
       {/* Mapa já aberto na tela Hoje, com a mesma navegação da aba Mapa */}
       <MapaHoje ctx={ctx} />
 
-      {ctx.isGuerra && data.settings.seeded === 0 && data.territories.length === 0 && (
-        <Panel title="Começar pelo mapa">
-          <p className="mb-3 text-sm text-[var(--dim)]">
-            Carrega os territórios dos 6 reinos do mapa base (Muspelheim, Niflheim, Helheim, Asgard, Vanaheim e Alfheim, mais Recursos e Núcleo).
-            Depois é só marcar dono, estado e prioridade de cada cidade.
-          </p>
-          <Btn variant="primary" onClick={ctx.seed}><Castle size={16} /> Carregar territórios dos reinos</Btn>
-        </Panel>
-      )}
 
       {/* Área Batalha: para onde ir */}
       <Panel
@@ -1233,18 +1224,25 @@ function useMapView() {
 
 type MapView = ReturnType<typeof useMapView>;
 
+const TERRAIN_ICONS = [
+  { id: "cidade", label: "Cidade", emoji: "🏰" },
+  { id: "territorio", label: "Terreno", emoji: "⛺" },
+  { id: "ponte", label: "Ponte", emoji: "🛣️" },
+  { id: "trono", label: "Trono do Esplendor", emoji: "🌳" },
+] as const;
+
 // Mapa interativo com marcador limpo em cada local (sem imagem
 // pequena do território): losango na cor do estado com o nível
 // dentro; borda de gelo = alvo prioritário, borda branca =
 // selecionado. Mesmo comportamento na aba Mapa e na tela Hoje.
-function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], selectedItemId = null, onSelectItem, onMoveItem, onEditItem }: {
+function MapaInterativo({ territories, selectedId, onSelect, map, placing = false, onPlace, items = [], factions = [], selectedItemId = null, onSelectItem, onMoveItem, onEditItem }: {
   territories: Territory[];
   selectedId: number | null;
   onSelect: (t: Territory) => void;
   map: MapView;
   placing?: boolean;
   onPlace?: (x: number, y: number) => void;
-  items?: MapItem[];
+  items?: MapItem[]; factions?: Faction[];
   selectedItemId?: number | null;
   onSelectItem?: (item: MapItem) => void;
   onMoveItem?: (item: MapItem, x: number, y: number, size: number) => void;
@@ -1373,55 +1371,36 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
           {items.map((item) => {
             const pos = dragItem?.id === item.id ? dragItem : item;
             const selected = selectedItemId === item.id || dragItem?.id === item.id;
+            const faction = factions.find((f) => f.slug === item.faction) ?? null;
+            const emoji = TERRAIN_ICONS.find((i) => i.id === item.icon)?.emoji ?? "⛺";
+            const circle = Math.min(120, Math.max(28, pos.size * growth)) / view.scale;
             return (
-            <div
-              key={`item-${item.id}`}
-              role={onMoveItem ? "button" : undefined}
-              aria-label={item.name || "Item do mapa"}
-              title={onMoveItem ? `${item.name || "Item"} — arrasta p/ mover, clique seleciona, canto ↘ tamanho, ✎ editar` : item.name || undefined}
-              onPointerDown={(e) => beginItem(e, item, "move")}
-              onPointerMove={(e) => moveItemGesture(e, item)}
-              onPointerUp={(e) => endItemGesture(e, item)}
-              onPointerCancel={(e) => endItemGesture(e, item)}
+            <div key={`item-${item.id}`} role={onMoveItem ? "button" : undefined}
+              aria-label={item.name || "Terreno"} title={onMoveItem ? `${item.name} — arrasta p/ mover, canto ↘ tamanho, ✎ editar` : item.name}
+              onPointerDown={(e) => beginItem(e, item, "move")} onPointerMove={(e) => moveItemGesture(e, item)}
+              onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
               onClick={(e) => e.stopPropagation()}
               className={`absolute -translate-x-1/2 -translate-y-1/2 touch-none select-none ${onMoveItem ? "cursor-grab active:cursor-grabbing" : ""}`}
-              style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: Math.min(200, pos.size * growth) / view.scale, zIndex: selected ? 40 : 25 }}
-            >
-              {item.imageData ? (
-                <img src={item.imageData} alt="" draggable={false} className="pointer-events-none block h-auto w-full"
-                  style={{ outline: selected && onMoveItem ? "2px dashed #0891b2" : undefined, outlineOffset: 2 }} />
-              ) : (
-                <span aria-hidden className="pointer-events-none mx-auto block rotate-45 rounded-[24%] bg-[#334155] shadow-md"
-                  style={{ width: pinWidth, height: pinWidth, border: selected ? "3px solid #fff" : "2px solid rgba(255,255,255,.9)" }} />
-              )}
-              {item.name && (
-                <span className="pointer-events-none absolute left-1/2 top-full mt-0.5 w-max -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-1 py-px text-center font-semibold leading-tight text-white"
-                  style={{ fontSize: labelFont }}>
-                  {item.name}
-                </span>
-              )}
+              style={{ left: `${pos.x}%`, top: `${pos.y}%`, width: circle, zIndex: selected ? 40 : 25 }}>
+              <span className="relative mx-auto flex items-center justify-center rounded-full bg-white shadow-md"
+                style={{ width: circle, height: circle, border: selected ? "3px solid #0891b2" : "2px solid rgba(15,23,42,.25)", fontSize: circle * 0.52, lineHeight: 1 }}>
+                <span aria-hidden>{emoji}</span>
+                {faction && <span className="absolute top-1/2 -translate-y-1/2" style={{ left: -circle * 0.42 }}><FactionBanner faction={faction} height={Math.max(14, circle * 0.62)} /></span>}
+              </span>
+              {item.name && <span className="pointer-events-none absolute left-1/2 top-full mt-1 w-max max-w-[180px] -translate-x-1/2 whitespace-nowrap rounded bg-white px-1.5 py-0.5 text-center font-semibold leading-tight text-black shadow"
+                style={{ fontSize: Math.max(labelFont, 9 / view.scale) }}>{item.name}</span>}
               {onMoveItem && selected && onEditItem && (
-                <button type="button" aria-label="Editar item" title="Editar item"
-                  onPointerDown={(e) => e.stopPropagation()}
+                <button type="button" aria-label="Editar terreno" title="Editar terreno" onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); onEditItem(item); }}
                   className="absolute -right-2 -top-2 flex h-5 w-5 !min-h-0 p-0 items-center justify-center rounded-full border-2 border-white bg-cyan-600 text-[10px] text-white shadow"
-                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "top right" }}>✎</button>
-              )}
+                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "top right" }}>✎</button>)}
               {onMoveItem && selected && (
-                <span
-                  aria-label="Arrastar para aumentar ou diminuir"
-                  title="Arrastar: tamanho"
-                  onPointerDown={(e) => beginItem(e, item, "resize")}
-                  onPointerMove={(e) => moveItemGesture(e, item)}
-                  onPointerUp={(e) => endItemGesture(e, item)}
-                  onPointerCancel={(e) => endItemGesture(e, item)}
+                <span aria-label="Arrastar para aumentar ou diminuir" title="Arrastar: tamanho"
+                  onPointerDown={(e) => beginItem(e, item, "resize")} onPointerMove={(e) => moveItemGesture(e, item)}
+                  onPointerUp={(e) => endItemGesture(e, item)} onPointerCancel={(e) => endItemGesture(e, item)}
                   className="absolute -bottom-2 -right-2 flex h-5 w-5 cursor-nwse-resize touch-none items-center justify-center rounded-full border-2 border-white bg-cyan-600 text-[10px] font-black text-white shadow"
-                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "bottom right" }}
-                >↘</span>
-              )}
-            </div>
-            );
-          })}
+                  style={{ transform: `scale(${1 / view.scale})`, transformOrigin: "bottom right" }}>↘</span>)}
+            </div>); })}
         </div>
       </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1.5">
@@ -1440,420 +1419,92 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
 // próxima batalha, navegando igual ao da aba Mapa. Tocar num local
 // mostra o marcador e o estado dele logo abaixo.
 function MapaHoje({ ctx }: { ctx: Ctx }) {
-  const { data } = ctx;
-  const map = useMapView();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const selected = data.territories.find((t) => t.id === selectedId) ?? null;
-  const visible = data.territories;
-  return (
-    <Panel title="Mapa dos territórios">
-      {data.territories.length === 0 ? (
-        <Empty
-          text="Nenhum território ainda. Carrega os dos 6 reinos do mapa base para ver o mapa com os marcadores de cada local."
-          action={ctx.isGuerra ? <Btn variant="primary" onClick={ctx.seed}><Castle size={16} /> Carregar territórios dos reinos</Btn> : undefined}
-        />
-      ) : (
-        <div className="space-y-3">
-          <MapaInterativo
-            territories={visible}
-            selectedId={selectedId}
-            onSelect={(t) => setSelectedId(t.id)}
-            map={map}
-            items={data.mapItems}
-          />
-          {selected ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <TerritoryThumb territory={selected} width={112} />
-              <div className="min-w-0 text-sm">
-                <p className="font-display text-base font-bold">
-                  {selected.name}
-                  {selected.level ? <span className="text-[var(--dim)]"> · Nv. {selected.level}</span> : null}
-                  {selected.region ? <span className="text-[var(--dim)]"> · {selected.region}</span> : null}
-                </p>
-                <p className="mt-0.5 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[selected.status] }}>
-                    {STATUS_LABEL[selected.status]}{selected.owner ? ` · ${selected.owner}` : ""}
-                  </span>
-                  {selected.priority >= 2 && <span className="text-[var(--accent)]">🎯 alvo prioritário</span>}
-                </p>
-                {selected.defender && <p className="mt-1 text-[var(--dim)]">Defesa conhecida: {selected.defender}</p>}
-              </div>
-            </div>
-          ) : (
-            <p className="text-[13px] text-[var(--dim)]">
-              Losango neutro com o nível dentro; imagens no mapa só as colocadas manualmente pela liderança.
-              Toca num local para ver os detalhes, arrasta para navegar e usa a lupa (+/−) para dar zoom.
-            </p>
-          )}
-        </div>
-      )}
-    </Panel>
-  );
+  const { data } = ctx; const map = useMapView();
+  return (<Panel title="Mapa dos territórios"><div className="space-y-3">
+    <MapaInterativo territories={[]} selectedId={null} onSelect={() => {}} map={map} items={data.mapItems} factions={data.factions} />
+    <p className="text-[13px] text-[var(--dim)]">Mapa limpo: os terrenos são adicionados manualmente pelo admin. Arrasta para navegar e usa a lupa (+/−) para dar zoom.</p>
+  </div></Panel>);
 }
 
-// Item manual do mapa = "imã de geladeira": pop-up de upload PNG,
-// recorte de fundo automático no navegador (flood-fill a partir das
-// bordas — NÃO é IA na nuvem; fundo ligado à borda some, fundo já
-// transparente é preservado), nome e tamanho. Depois de salvo,
-// arrasta direto no mapa e redimensiona pelo canto/slider.
-function removeBackground(dataUrl: string, tolerance: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 512 / Math.max(img.width, img.height));
-      const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
-      const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
-      const cx = canvas.getContext("2d"); if (!cx) { reject(new Error("canvas")); return; }
-      cx.drawImage(img, 0, 0, w, h);
-      const data = cx.getImageData(0, 0, w, h), px = data.data;
-      // já transparente nas bordas? mantém como está (só apara)
-      let borderAlpha = 0, borderCount = 0;
-      for (let x = 0; x < w; x++) { borderAlpha += px[(x) * 4 + 3] + px[((h - 1) * w + x) * 4 + 3]; borderCount += 2; }
-      if (borderCount && borderAlpha / borderCount < 40) { resolve(trimCanvas(canvas)); return; }
-      // cor de fundo = média dos 4 cantos
-      const corners = [0, w - 1, (h - 1) * w, h * w - 1];
-      const bg = [0, 1, 2].map((c) => corners.reduce((a, i) => a + px[i * 4 + c], 0) / 4);
-      const tol2 = tolerance * tolerance * 3;
-      const seen = new Uint8Array(w * h), stack: number[] = [];
-      const push = (i: number) => { if (!seen[i]) { seen[i] = 1; stack.push(i); } };
-      for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
-      for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
-      while (stack.length) {
-        const i = stack.pop()!, o = i * 4;
-        const d = (px[o] - bg[0]) ** 2 + (px[o + 1] - bg[1]) ** 2 + (px[o + 2] - bg[2]) ** 2;
-        if (d > tol2 && px[o + 3] > 20) continue;
-        px[o + 3] = 0;
-        const x = i % w, y = (i / w) | 0;
-        if (x > 0) push(i - 1); if (x < w - 1) push(i + 1);
-        if (y > 0) push(i - w); if (y < h - 1) push(i + w);
-      }
-      // suaviza a borda do recorte (alpha parcial perto do fundo)
-      const alpha = new Uint8ClampedArray(w * h);
-      for (let i = 0; i < w * h; i++) alpha[i] = px[i * 4 + 3];
-      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x; if (!alpha[i]) continue;
-        const near = [alpha[i - 1], alpha[i + 1], alpha[i - w], alpha[i + w]].filter((a) => a === 0).length;
-        if (near) px[i * 4 + 3] = Math.max(90, 255 - near * 55);
-      }
-      cx.putImageData(data, 0, 0);
-      resolve(trimCanvas(canvas));
-    };
-    img.onerror = () => reject(new Error("img"));
-    img.src = dataUrl;
-  });
-}
-function trimCanvas(canvas: HTMLCanvasElement): string {
-  const cx = canvas.getContext("2d"); if (!cx) return canvas.toDataURL("image/png");
-  const { width: w, height: h } = canvas;
-  const px = cx.getImageData(0, 0, w, h).data;
-  let minX = w, minY = h, maxX = -1, maxY = -1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (px[(y * w + x) * 4 + 3] > 12) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-  }
-  if (maxX < 0) return canvas.toDataURL("image/png");
-  const out = document.createElement("canvas");
-  out.width = maxX - minX + 1; out.height = maxY - minY + 1;
-  out.getContext("2d")?.drawImage(canvas, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
-  return out.toDataURL("image/png");
-}
-function shrinkImage(dataUrl: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 512 / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL("image/png"));
-    };
-    img.onerror = () => reject(new Error("img"));
-    img.src = dataUrl;
-  });
-}
-
-function MapItemForm({ initial, onSave, onCancel, onDelete, title, saveLabel, hideName = false, deleteLabel = "Remover item" }: {
-  initial: { id?: number; name: string; imageData: string; x: number; y: number; size: number };
-  onSave: (v: { id?: number; name: string; imageData: string; x: number; y: number; size: number }) => void;
-  onCancel: () => void;
-  onDelete?: () => void;
-  title?: string;
-  saveLabel?: string;
-  hideName?: boolean;
-  deleteLabel?: string;
+function MapItemForm({ initial, factions, onSave, onCancel, onDelete }: {
+  initial: { id?: number; name: string; faction: string; icon: string; x: number; y: number; size: number };
+  factions: Faction[];
+  onSave: (v: { id?: number; name: string; faction: string; icon: string; x: number; y: number; size: number }) => void;
+  onCancel: () => void; onDelete?: () => void;
 }) {
   const [name, setName] = useState(initial.name);
-  const [original, setOriginal] = useState(initial.imageData);
-  const [imageData, setImageData] = useState(initial.imageData);
-  const [size, setSize] = useState(initial.size);
-  const [cutBg, setCutBg] = useState(true);
-  const [tolerance, setTolerance] = useState(38);
-  const [busy, setBusy] = useState(false);
+  const [faction, setFaction] = useState(initial.faction);
+  const [icon, setIcon] = useState(initial.icon || "territorio");
+  const [size, setSize] = useState(initial.size || 56);
   const [error, setError] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const process = async (src: string, cut: boolean, tol: number) => {
-    setBusy(true); setError("");
-    try { setImageData(cut ? await removeBackground(src, tol) : await shrinkImage(src)); }
-    catch { setError("Não deu para ler/recortar essa imagem."); }
-    finally { setBusy(false); }
-  };
-  const pickFile = (file: File | undefined) => {
-    if (!file) return;
-    if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
-    const reader = new FileReader();
-    reader.onload = () => { const src = String(reader.result); setOriginal(src); void process(src, cutBg, tolerance); };
-    reader.onerror = () => setError("Não deu para ler esse arquivo.");
-    reader.readAsDataURL(file);
-  };
-
+  const chosenFaction = factions.find((f) => f.slug === faction) ?? null;
+  const emoji = TERRAIN_ICONS.find((i) => i.id === icon)?.emoji ?? "⛺";
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title ?? "Adicionar item ao mapa"}
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-2 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={initial.id ? "Editar terreno" : "Adicionar terreno"}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-bold">🧲 {title ?? (initial.id ? "Editar item do mapa" : "Adicionar item ao mapa")}</h2>
+          <h2 className="font-display text-lg font-bold">{initial.id ? "Editar terreno" : "Adicionar terreno"}</h2>
           <Btn variant="chip" ariaLabel="Fechar" onClick={onCancel}><X size={16} /></Btn>
         </div>
-        <form className="grid gap-3" onSubmit={(e) => {
-          e.preventDefault();
-          if (!imageData) { setError("Escolhe um PNG primeiro."); fileRef.current?.click(); return; }
-          onSave({ ...(initial.id ? { id: initial.id } : {}), name: name.trim(), imageData, x: initial.x, y: initial.y, size });
-        }}>
-          <button type="button" onClick={() => fileRef.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => { e.preventDefault(); pickFile(e.dataTransfer.files?.[0]); }}
-            className="flex min-h-36 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-cyan-600/60 p-3 text-center"
-            style={{ backgroundImage: "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%)", backgroundSize: "18px 18px" }}>
-            {busy ? <span className="rounded bg-white/90 px-2 py-1 text-sm font-semibold text-slate-800">Recortando fundo…</span>
-              : imageData ? <img src={imageData} alt="Prévia do item" style={{ width: size }} className="max-h-40 object-contain drop-shadow" />
-              : <span className="rounded bg-white/90 px-3 py-2 text-sm font-semibold text-slate-800">📷 Toca aqui e escolhe o PNG<br /><span className="font-normal">ou arrasta a imagem pra cá</span></span>}
-          </button>
-          <input ref={fileRef} type="file" accept="image/png,image/webp,image/jpeg" aria-label="Escolher PNG do item" className="hidden"
-            onChange={(e) => pickFile(e.target.files?.[0])} />
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={cutBg} className="mt-1 h-4 w-4"
-              onChange={(e) => { setCutBg(e.target.checked); if (original) void process(original, e.target.checked, tolerance); }} />
-            <span><strong>Transformar em PNG de fundo transparente</strong> (recorte automático no navegador — remove o fundo ligado às bordas; não é IA na nuvem)</span>
-          </label>
-          {cutBg && original && (
-            <Field label={`Força do recorte: ${tolerance}`}>
-              <input type="range" min={12} max={90} step={2} value={tolerance} aria-label="Força do recorte de fundo"
-                onChange={(e) => setTolerance(Number(e.target.value))}
-                onPointerUp={() => void process(original, true, tolerance)}
-                onKeyUp={() => void process(original, true, tolerance)} />
-            </Field>
-          )}
-          {!hideName && (
-          <Field label="Nome (aparece embaixo, caixa preta)">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" />
+        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) { setError("Dá um nome para o terreno."); return; } onSave({ ...(initial.id ? { id: initial.id } : {}), name: name.trim(), faction, icon, x: initial.x, y: initial.y, size }); }}>
+          <div className="flex flex-col items-center py-2" aria-label="Prévia do terreno">
+            <span className="relative flex items-center justify-center rounded-full bg-white shadow-md" style={{ width: size, height: size, fontSize: size * 0.52, border: "2px solid rgba(15,23,42,.25)" }}>
+              {emoji}{chosenFaction && <span className="absolute top-1/2 -translate-y-1/2" style={{ left: -size * 0.42 }}><FactionBanner faction={chosenFaction} height={Math.max(16, size * 0.62)} /></span>}
+            </span>
+            <span className="mt-1 rounded bg-white px-2 py-0.5 text-center text-sm font-semibold text-black shadow">{name.trim() || "Nome do terreno"}</span>
+          </div>
+          <Field label="1. Nome do terreno *"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Terra da Gênese" autoFocus /></Field>
+          <Field label="2. Facção">
+            <select value={faction} onChange={(e) => setFaction(e.target.value)} aria-label="Facção do terreno">
+              <option value="">Não conquistado</option>
+              {factions.map((f) => <option key={f.slug} value={f.slug}>{f.name}</option>)}
+            </select>
           </Field>
-          )}
-          <Field label={`Tamanho: ${size}px`}>
-            <input type="range" min={24} max={280} step={2} value={size} aria-label="Tamanho do item"
-              onChange={(e) => setSize(Number(e.target.value))} />
+          <Field label="3. Ícone">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Ícone do terreno">
+              {TERRAIN_ICONS.map((i) => (
+                <button key={i.id} type="button" aria-pressed={icon === i.id} onClick={() => setIcon(i.id)}
+                  className={`flex !min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-medium ${icon === i.id ? "border-[var(--accent)] bg-[var(--surface2)]" : "border-[var(--border)] text-[var(--dim)]"}`}>
+                  <span className="text-2xl" aria-hidden>{i.emoji}</span>{i.label}
+                </button>))}
+            </div>
           </Field>
-          <p className="text-[13px] text-[var(--dim)]">Usa o controle de tamanho pra aumentar/diminuir. No mapa, a imagem substitui o losango deste território.</p>
+          <Field label={`Tamanho: ${size}px`}><input type="range" min={32} max={120} step={2} value={size} aria-label="Tamanho do terreno" onChange={(e) => setSize(Number(e.target.value))} /></Field>
           {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Btn variant="primary" type="submit"><Check size={16} /> {saveLabel ?? (initial.id ? "Salvar item" : "Colocar no mapa 🧲")}</Btn>
+            <Btn variant="primary" type="submit"><Check size={16} /> {initial.id ? "Salvar terreno" : "Adicionar ao mapa"}</Btn>
             <Btn onClick={onCancel}>Cancelar</Btn>
-            {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> {deleteLabel}</Btn>}
+            {onDelete && <Btn variant="danger" onClick={onDelete}><Trash2 size={15} /> Remover terreno</Btn>}
           </div>
         </form>
       </div>
-    </div>
-  );
+    </div>);
 }
 
 function Mapa({ ctx, initialRegion = "todas" }: { ctx: Ctx; initialRegion?: string }) {
-  const { data } = ctx;
-  const map = useMapView();
-  const [filter, setFilter] = useState<string>("todas");
-
-  // Chegando pela aba Facções ("Ver no mapa"), já abre centrado no reino.
+  const { data } = ctx; const map = useMapView();
   const goRegionInitial = map.goRegion;
-  useEffect(() => {
-    if (initialRegion === "todas") return;
-    const region = REGIONS.find((r) => r.id === initialRegion);
-    if (!region) return;
-    const raf = requestAnimationFrame(() => goRegionInitial(region));
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialRegion]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [editing, setEditing] = useState<Territory | "new" | null>(null);
-  const [placing, setPlacing] = useState(false);
-  const [itemPlacing, setItemPlacing] = useState<"new" | "move" | null>(null);
+  useEffect(() => { if (initialRegion === "todas") return; const region = REGIONS.find((r) => r.id === initialRegion); if (!region) return; const raf = requestAnimationFrame(() => goRegionInitial(region)); return () => cancelAnimationFrame(raf); }, [initialRegion]); // eslint-disable-line
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
-  const [itemDraft, setItemDraft] = useState<{ id?: number; name: string; imageData: string; x: number; y: number; size: number } | null>(null);
-  const [territoryImageDraft, setTerritoryImageDraft] = useState<Territory | null>(null);
+  const [draft, setDraft] = useState<{ id?: number; name: string; faction: string; icon: string; x: number; y: number; size: number } | null>(null);
   const [search, setSearch] = useState("");
-  const selected = data.territories.find((t) => t.id === selectedId) ?? null;
-  const visible = data.territories.filter((t) =>
-    (filter === "todas" || t.status === filter || (filter === "alvos" && t.priority >= 2)) &&
-    t.name.toLowerCase().includes(search.toLowerCase()),
-  );
-
-  const focusTerritory = (t: Territory) => {
-    setSelectedId(t.id);
-    map.focusTerritory(t);
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {[
-          ["todas", "Todas"], ["nossa", "Nossas"], ["aliada", "Aliadas"],
-          ["inimiga", "Inimigas"], ["neutra", "Neutras"], ["desconhecida", "A confirmar"], ["alvos", "🎯 Alvos"],
-        ].map(([id, label]) => (
-          <Btn key={id} variant={filter === id ? "chipOn" : "chip"} onClick={() => setFilter(id ?? "todas")}>{label}</Btn>
-        ))}
-        <div className="ml-auto flex gap-2">
-          <Btn variant="primary" onClick={() => { setPlacing(false); setItemPlacing(null); setItemDraft({ name: "", imageData: "", x: 50, y: 25, size: 96 }); }}>
-            <Plus size={16} /> Adicionar item ao mapa
-          </Btn>
-          <Btn variant="primary" onClick={() => setEditing("new")}><Plus size={16} /> Território</Btn>
-        </div>
-      </div>
-      <input aria-label="Buscar território" placeholder="Buscar cidade…" value={search} onChange={(e) => setSearch(e.target.value)} />
-
-      {data.territories.length === 0 ? (
-        <Empty
-          text="Nenhum território ainda. Carrega os dos 6 reinos do mapa base ou cadastra manualmente."
-          action={<Btn variant="primary" onClick={ctx.seed}><Castle size={16} /> Carregar territórios dos reinos</Btn>}
-        />
-      ) : (
-        <MapaInterativo
-          territories={visible}
-          selectedId={selectedId}
-          onSelect={(t) => setSelectedId(t.id)}
-          map={map}
-          placing={placing || itemPlacing !== null}
-          items={data.mapItems}
-          selectedItemId={selectedItemId}
-          onSelectItem={(item) => { setSelectedItemId(item.id); setItemPlacing(null); }}
-          onEditItem={(item) => { setSelectedItemId(item.id); setItemDraft({ ...item }); }}
-          onMoveItem={(item, x, y, size) => ctx.saveMapItem({ ...item, x, y, size })}
-          onPlace={(x, y) => {
-            if (itemPlacing === "new") {
-              setItemDraft({ name: "", imageData: "", x, y, size: 72 });
-              setItemPlacing(null);
-              return;
-            }
-            if (itemPlacing === "move" && itemDraft) {
-              setItemDraft({ ...itemDraft, x, y });
-              setItemPlacing(null);
-              return;
-            }
-            if (!selected) return;
-            ctx.saveTerritory({ ...selected, x, y });
-            setPlacing(false);
-          }}
-        />
-      )}
-      {placing && <p className="text-sm text-[var(--accent)]">Toca no mapa onde fica {selected?.name} para mover o pin.</p>}
-      {itemPlacing === "new" && <p className="text-sm text-[var(--accent)]">Toca no mapa onde o item vai ficar.</p>}
-      {itemPlacing === "move" && <p className="text-sm text-[var(--accent)]">Toca no mapa para onde o item vai.</p>}
-      {itemDraft && (
-        <MapItemForm
-          key={`${itemDraft.id ?? "new"}-${itemDraft.x}-${itemDraft.y}`}
-          initial={itemDraft}
-          onCancel={() => setItemDraft(null)}
-          onSave={(v) => { ctx.saveMapItem(v); setItemDraft(null); }}
-          onDelete={itemDraft.id ? () => { ctx.deleteMapItem(itemDraft.id!); setItemDraft(null); } : undefined}
-        />
-      )}
-      <p className="text-[13px] text-[var(--dim)]">
-        Mapa base dos 6 reinos com {data.territories.length} territórios cadastrados
-        {data.territories.length < 76
-          ? ` — o jogo tem 76 cidades e 30 passagens, então ainda faltam ${76 - data.territories.length} sem nome confirmado; quando confirmar uma no jogo, cadastra pelo botão “Território”.`
-          : " — as 76 cidades do jogo (mais as 30 passagens entre elas)."}
-        {" "}Losango neutro com o nível dentro; imagens só as que você colocar com “Adicionar item”,
-        borda de gelo brilhante = alvo prioritário. Posições são aproximadas —
-        seleciona uma cidade e usa “Mover pin” para ajustar.
-        Nomes com observação “a confirmar” foram estimados pela simetria dos reinos ou traduzidos do mapa em inglês; confere no jogo e edita.
-      </p>
-
-      {selected && editing === null && (
-        <Panel
-          title={selected.name}
-          action={
-            <div className="flex gap-2">
-              <Btn variant="chip" onClick={() => focusTerritory(selected)}>Centralizar</Btn>
-              <Btn variant="chip" onClick={() => setPlacing(true)}>Mover pin</Btn>
-              <Btn variant="chip" onClick={() => setTerritoryImageDraft(selected)}>🖼️ {selected.imageData ? "Trocar imagem" : "Pôr imagem"}</Btn>
-              <Btn variant="chip" onClick={() => setEditing(selected)}><Pencil size={14} /> Editar</Btn>
-            </div>
-          }
-        >
-          <div className="flex flex-wrap gap-4">
-            <TerritoryThumb territory={selected} width={168} />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap gap-2 text-sm">
-                <span className="rounded-full px-2.5 py-1 text-xs font-semibold text-white" style={{ background: STATUS_COLOR[selected.status] }}>
-                  {STATUS_LABEL[selected.status]}
-                </span>
-                {selected.level && <span className="rounded-full border border-[var(--border)] px-2.5 py-1 text-xs">Nível {selected.level}</span>}
-                {selected.region && (() => {
-                  const faction = factionByName(data, selected.region);
-                  return (
-                    <span
-                      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
-                      style={{ borderColor: faction?.color ?? "var(--border)" }}
-                    >
-                      {faction && <FactionBanner faction={faction} height={20} />}
-                      <span className={faction ? "font-faction" : undefined} style={{ color: faction?.color }}>
-                        {selected.region}
-                      </span>
-                      {faction?.god ? <span className="text-[var(--dim)]">· {faction.god}</span> : null}
-                    </span>
-                  );
-                })()}
-                {selected.priority > 0 && <span className="rounded-full border border-[var(--accent)] px-2.5 py-1 text-xs text-[var(--accent)]">Prioridade {selected.priority}/3</span>}
-              </div>
-              <dl className="mt-3 space-y-1 text-sm">
-                {selected.owner && <div><dt className="inline text-[var(--dim)]">Dono atual: </dt><dd className="inline font-medium">{selected.owner}</dd></div>}
-                {selected.defender && <div><dt className="inline text-[var(--dim)]">Defesa conhecida: </dt><dd className="inline">{selected.defender}</dd></div>}
-                {selected.notes && <p className="whitespace-pre-wrap pt-1">{selected.notes}</p>}
-                {!selected.owner && !selected.defender && !selected.notes && (
-                  <p className="text-[var(--dim)]">Sem dono/defesa registrados ainda — edita para preencher.</p>
-                )}
-              </dl>
-            </div>
-          </div>
-        </Panel>
-      )}
-
-      {territoryImageDraft && (
-        <MapItemForm
-          key={`territory-image-${territoryImageDraft.id}`}
-          title={`Imagem de ${territoryImageDraft.name}`}
-          saveLabel="Salvar imagem do território"
-          hideName
-          deleteLabel="Remover imagem"
-          initial={{ id: territoryImageDraft.id, name: territoryImageDraft.name, imageData: territoryImageDraft.imageData || "", x: territoryImageDraft.x, y: territoryImageDraft.y, size: territoryImageDraft.imageSize || 96 }}
-          onCancel={() => setTerritoryImageDraft(null)}
-          onSave={(v) => { ctx.saveTerritory({ ...territoryImageDraft, imageData: v.imageData, imageSize: v.size }); setTerritoryImageDraft(null); }}
-          onDelete={territoryImageDraft.imageData ? () => { ctx.saveTerritory({ ...territoryImageDraft, imageData: "", imageSize: 96 }); setTerritoryImageDraft(null); } : undefined}
-        />
-      )}
-
-      {editing !== null && (
-        <TerritoryForm
-          key={editing === "new" ? "new" : editing.id}
-          initial={editing === "new" ? null : editing}
-          onCancel={() => setEditing(null)}
-          onSave={(v) => { ctx.saveTerritory(v); setEditing(null); }}
-          onDelete={editing !== "new" ? () => { ctx.deleteTerritory(editing.id); setEditing(null); setSelectedId(null); } : undefined}
-        />
-      )}
-
-      {visible.length === 0 && data.territories.length > 0 && (
-        <Empty text="Nenhuma cidade nesse filtro/busca." />
-      )}
+  const items = data.mapItems.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
+  return (<div className="space-y-4">
+    <div className="flex flex-wrap items-center gap-2">
+      <input aria-label="Buscar terreno" placeholder="Buscar terreno…" value={search} onChange={(e) => setSearch(e.target.value)} className="min-w-48 flex-1" />
+      {ctx.isMapAdmin && <Btn variant="primary" onClick={() => setDraft({ name: "", faction: "", icon: "territorio", x: 50, y: 50, size: 56 })}><Plus size={16} /> Adicionar Terreno</Btn>}
     </div>
-  );
+    <MapaInterativo territories={[]} selectedId={null} onSelect={() => {}} map={map} items={items} factions={data.factions}
+      selectedItemId={selectedItemId}
+      onSelectItem={ctx.isMapAdmin ? (item) => setSelectedItemId(item.id) : undefined}
+      onEditItem={ctx.isMapAdmin ? (item) => { setSelectedItemId(item.id); setDraft({ ...item }); } : undefined}
+      onMoveItem={ctx.isMapAdmin ? (item, x, y, size) => ctx.saveMapItem({ ...item, x, y, size }) : undefined} />
+    <p className="text-[13px] text-[var(--dim)]">{ctx.isMapAdmin ? "Mapa limpo. Adiciona os terrenos manualmente, arrasta para posicionar e usa o canto ↘ ou o slider para aumentar/diminuir." : "Mapa limpo: só o admin adiciona, move ou remove terrenos. Você pode navegar e dar zoom."} {data.mapItems.length} terreno(s) no mapa.</p>
+    {draft && ctx.isMapAdmin && <MapItemForm key={`${draft.id ?? "new"}-${draft.x}-${draft.y}`} initial={draft} factions={data.factions} onCancel={() => setDraft(null)}
+      onSave={(v) => { ctx.saveMapItem(v); setDraft(null); }}
+      onDelete={draft.id ? () => { ctx.deleteMapItem(draft.id!); setDraft(null); setSelectedItemId(null); } : undefined} />}
+  </div>);
 }
 
 function TerritoryForm({ initial, onSave, onCancel, onDelete }: {
