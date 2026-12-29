@@ -750,6 +750,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
       .map(([label, items]) => ({ label, items, semDestino: label === "Sem destino definido" }))
       .sort((a, b) => Number(a.semDestino) - Number(b.semDestino) || a.label.localeCompare(b.label));
   }, [data]);
+  const [claOpen, setClaOpen] = useState(false);
   const daysLabel = data.settings.battleDays.split(",").map((s) => DAY_NAMES[Number(s.trim())] ?? "").filter(Boolean).join(", ");
 
   return (
@@ -952,7 +953,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
       {/* Área Clã: quem está ativo ou não */}
       <Panel
         title="Clã — quem está ativo"
-        action={ctx.isGuerra ? <Btn variant="chip" onClick={() => ctx.go("cla")}>Abrir clã</Btn> : undefined}
+        action={<span className="flex shrink-0 gap-2"><Btn variant="chip" onClick={() => setClaOpen(!claOpen)} aria-expanded={claOpen}>{claOpen ? "Fechar ▴" : "Abrir ▾"}</Btn>{ctx.isGuerra && <Btn variant="chip" onClick={() => ctx.go("cla")}>Abrir clã</Btn>}</span>}
       >
         {data.members.length === 0 ? (
           <div>
@@ -974,7 +975,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                 ? ` · presença: ✅ ${counts.confirmado} · 🤔 ${counts.talvez} · ❌ ${counts.ausente} · ⏳ ${counts.semResposta}`
                 : ""}
             </p>
-            {activeMembers.length > 0 ? (
+            {!claOpen ? null : activeMembers.length > 0 ? (
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {activeMembers.map((m) => {
                   const p = nextBattle ? data.presence.find((x) => x.battleId === nextBattle.id && x.memberId === m.id) : undefined;
@@ -1006,7 +1007,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
             ) : (
               <p className="text-sm text-[var(--dim)]">Ninguém ativo no momento.</p>
             )}
-            {inactiveMembers.length > 0 && (
+            {claOpen && inactiveMembers.length > 0 && (
               <details>
                 <summary className="cursor-pointer text-sm font-medium text-[var(--dim)]">
                   Inativos / afastados ({inactiveMembers.length})
