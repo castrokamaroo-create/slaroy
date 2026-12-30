@@ -104,7 +104,7 @@ export interface NoticeMagnet {
 }
 export interface Notice {
   id: number; title: string; bodyHtml: string; imageData: string;
-  icon: string;
+  icon: string; eventAt: string | null;
   authorName: string; pinned: number; published: number;
   createdAt: string; updatedAt: string;
 }
@@ -352,7 +352,7 @@ async function getState(): Promise<State> {
       teamSlots: [], diplomacy: [], checklist: [],
       factions: factions.map((r: any) => rowToCamel<Faction>(r, { epithet: "", description: "", notes: "" })),
       mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
-      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", eventAt: null, authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
       noticeMagnets: (noticeMagnets ?? []).map((r: any) => rowToCamel<NoticeMagnet>(r, { imageData: "", x: 50, y: 50, size: 120, rotation: 0 })),
     };
   }
@@ -406,7 +406,7 @@ async function getState(): Promise<State> {
     checklist: checklist.map((r: any) => rowToCamel<ChecklistItem>(r, {})),
     factions: factions.map((r: any) => rowToCamel<Faction>(r, {})),
     mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
-    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", eventAt: null, authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
     noticeMagnets: (noticeMagnets ?? []).map((r: any) => rowToCamel<NoticeMagnet>(r, { imageData: "", x: 50, y: 50, size: 120, rotation: 0 })),
   };
 }
@@ -476,7 +476,7 @@ export const api = {
     return { ok: true as const };
   },
 
-  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; icon: string; authorName: string; pinned: number; published: number }) =>
+  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; icon: string; eventAt: string | null; authorName: string; pinned: number; published: number }) =>
     saveRow("gw_notices", a),
   deleteNotice: (a: { id: number }) => deleteRow("gw_notices", a.id),
   // Imãs do mural: escrita só do admin (RLS is_map_admin no banco).

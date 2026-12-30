@@ -1059,6 +1059,33 @@ function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<
   );
 }
 
+// Horário principal do aviso: campo próprio no editor; no cartaz e
+// no pop-up ele aparece como timestamp relativo ("em 2 horas"),
+// atualizando com o relógio da tela, com a data completa no title.
+function noticeEventDate(eventAt: string | null | undefined): Date | null {
+  if (!eventAt) return null;
+  const d = new Date(eventAt);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+function NoticeRelativeTime({ eventAt, now, className }: { eventAt: string | null | undefined; now: Date; className?: string }) {
+  const d = noticeEventDate(eventAt);
+  if (!d) return null;
+  const unix = Math.floor(d.getTime() / 1000);
+  return (
+    <time className={className} dateTime={d.toISOString()}
+      title={formatDiscordTimestamp(unix, "F", now) ?? undefined}>
+      🕒 {formatDiscordTimestamp(unix, "R", now)}
+    </time>
+  );
+}
+// ISO guardado -> valor do input datetime-local (fuso de quem edita).
+function toLocalInputValue(iso: string | null | undefined): string {
+  const d = noticeEventDate(iso);
+  if (!d) return "";
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function Avisos({ ctx }: { ctx: Ctx }) {
   const [editing, setEditing] = useState<Notice | null | "novo">(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -1139,12 +1166,16 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                     aria-pressed={active}
                     className={`notice-poster ${idx % 2 ? "rotate-[1.1deg]" : "-rotate-[1.1deg]"} ${active ? "notice-poster-active" : ""} ${n.published !== 1 ? "opacity-75 saturate-50" : ""}`}
                   >
+                    <NoticeRelativeTime eventAt={n.eventAt} now={ctx.now} className="notice-poster-relative" />
                     <span className="notice-blob"><NoticeIconArt icon={n.icon} size={84} /></span>
                     <span className="mt-1 block text-[11px] font-semibold text-[#6d5433]">📍 {meta.category}</span>
                     <span className="notice-poster-title">{renderDiscordTimestampsText(n.title, ctx.now)}</span>
                     <span className="mt-2 block text-[12px] font-bold text-[#7a5c33]">
                       {n.published !== 1 ? "Rascunho" : n.pinned === 1 ? "📌 Fixado" : "Em andamento…"}
                     </span>
+                    {n.imageData && (
+                      <img src={n.imageData} alt="" loading="lazy" draggable={false} className="notice-poster-thumb" />
+                    )}
                   </button>
                 );
               })}
@@ -1218,6 +1249,12 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                   {selected.pinned === 1 && <span className="inline-flex items-center gap-1 rounded-full bg-[#8a5a2b] px-2 py-0.5 font-bold text-white"><Pin size={12} /> Fixado</span>}
                   {ctx.isGuerra && selected.published !== 1 && <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 font-bold text-[var(--danger)]">Rascunho</span>}
                   <span>{selected.createdAt ? fmtDateTime(selected.createdAt) : ""}{selected.authorName ? ` · ${selected.authorName}` : ""}</span>
+                  {noticeEventDate(selected.eventAt) && (
+                    <span className="inline-flex flex-wrap items-center justify-center gap-1 rounded-full bg-[rgba(138,90,43,.16)] px-2.5 py-0.5 font-bold text-[#6d4c1e]">
+                      <NoticeRelativeTime eventAt={selected.eventAt} now={ctx.now} />
+                      <span>· {fmtDateTime(selected.eventAt ?? "")}</span>
+                    </span>
+                  )}
                 </div>
                 {selected.imageData && <img src={selected.imageData} alt="" loading="lazy" className="notice-modal-cover" />}
                 <div className="notice-body notice-modal-body"
@@ -1289,6 +1326,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
   const [pinned, setPinned] = useState(initial?.pinned === 1);
   const [published, setPublished] = useState(initial ? initial.published === 1 : true);
   const [icon, setIcon] = useState<NoticeIcon>((initial?.icon as NoticeIcon) || "corneta");
+  const [eventAt, setEventAt] = useState(() => toLocalInputValue(initial?.eventAt));
   const editorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (editorRef.current) editorRef.current.innerHTML = sanitizeNoticeHtml(initial?.bodyHtml ?? "");
@@ -1331,6 +1369,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
         ctx.saveNotice({
           ...(initial ? { id: initial.id } : {}),
           title: title.trim(), bodyHtml, imageData, icon,
+          eventAt: eventAt ? new Date(eventAt).toISOString() : null,
           authorName: initial?.authorName || ctx.data.access.name || "Equipe",
           pinned: pinned ? 1 : 0, published: published ? 1 : 0,
         });
@@ -1355,7 +1394,22 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
         </div>
       </div>
       <div>
-        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Imagem de capa (opcional)</span>
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Horário principal do evento (opcional)</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="datetime-local" value={eventAt} onChange={(e) => setEventAt(e.target.value)}
+            aria-label="Data e hora principal do evento"
+            className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2" />
+          {eventAt && <Btn variant="chip" onClick={() => setEventAt("")}>Limpar horário</Btn>}
+          {eventAt && !Number.isNaN(new Date(eventAt).getTime()) && (
+            <span className="text-sm font-semibold text-[var(--dim)]">
+              No cartaz: <NoticeRelativeTime eventAt={new Date(eventAt).toISOString()} now={ctx.now} />
+            </span>
+          )}
+        </div>
+        <span className="mt-1 block text-xs text-[var(--dim)]">A data/hora colocada aqui aparece automaticamente como tempo relativo no canto do cartaz e no pop-up.</span>
+      </div>
+      <div>
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Imagem de capa (opcional) — vira a miniatura embaixo do cartaz</span>
         {imageData ? (
           <div className="space-y-2">
             <img src={imageData} alt="Prévia da capa do aviso" className="aspect-[16/9] w-full rounded-xl object-cover sm:max-w-md" />
