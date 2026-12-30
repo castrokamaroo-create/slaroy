@@ -43,6 +43,7 @@ type Diplomacy = State["diplomacy"][number];
 type Faction = State["factions"][number];
 type MapItem = State["mapItems"][number];
 type Notice = State["notices"][number];
+type NoticeMagnet = State["noticeMagnets"][number];
 
 type Tab = "hoje" | "general" | "cadastrados" | "mapa" | "faccoes" | "batalhas" | "cla" | "legioes" | "equipes" | "suprimentos" | "diplomacia" | "historico" | "guia";
 
@@ -455,6 +456,8 @@ export function App() {
   const clearPresence = useMutation({ mutationFn: (a: Parameters<typeof api.clearPresence>[0]) => api.clearPresence(a), onSuccess: invalidate, onError });
   const saveNotice = useMutation({ mutationFn: (a: Parameters<typeof api.saveNotice>[0]) => api.saveNotice(a), onSuccess: done("Aviso salvo."), onError });
   const deleteNotice = useMutation({ mutationFn: (id: number) => api.deleteNotice({ id }), onSuccess: done("Aviso excluído."), onError });
+  const saveNoticeMagnet = useMutation({ mutationFn: (a: Parameters<typeof api.saveNoticeMagnet>[0]) => api.saveNoticeMagnet(a), onSuccess: done("Imã salvo."), onError });
+  const deleteNoticeMagnet = useMutation({ mutationFn: (id: number) => api.deleteNoticeMagnet({ id }), onSuccess: done("Imã removido."), onError });
   const saveSupply = useMutation({ mutationFn: (a: Parameters<typeof api.saveSupply>[0]) => api.saveSupply(a), onSuccess: done("Suprimento salvo."), onError });
   const deleteSupply = useMutation({ mutationFn: (id: number) => api.deleteSupply({ id }), onSuccess: done("Suprimento removido."), onError });
   const saveDiplomacy = useMutation({ mutationFn: (a: Parameters<typeof api.saveDiplomacy>[0]) => api.saveDiplomacy(a), onSuccess: done("Relação salva."), onError });
@@ -555,6 +558,8 @@ export function App() {
     clearPresence: (a) => clearPresence.mutate(a),
     saveNotice: (a) => saveNotice.mutate(a),
     deleteNotice: (id) => deleteNotice.mutate(id),
+    saveNoticeMagnet: (a) => saveNoticeMagnet.mutate(a),
+    deleteNoticeMagnet: (id) => deleteNoticeMagnet.mutate(id),
     saveSupply: (a) => saveSupply.mutate(a),
     deleteSupply: (id) => deleteSupply.mutate(id),
     saveDiplomacy: (a) => saveDiplomacy.mutate(a),
@@ -700,6 +705,8 @@ interface Ctx {
   clearPresence: (a: Parameters<typeof api.clearPresence>[0]) => void;
   saveNotice: (a: Parameters<typeof api.saveNotice>[0]) => void;
   deleteNotice: (id: number) => void;
+  saveNoticeMagnet: (a: Parameters<typeof api.saveNoticeMagnet>[0]) => void;
+  deleteNoticeMagnet: (id: number) => void;
   saveSupply: (a: Parameters<typeof api.saveSupply>[0]) => void;
   deleteSupply: (id: number) => void;
   saveDiplomacy: (a: Parameters<typeof api.saveDiplomacy>[0]) => void;
@@ -740,7 +747,112 @@ function presenceCounts(data: State, battleId: number) {
 // Público lê só publicados (view gw_public_notices); Guerra cria,
 // edita, fixa, despublica e exclui. Corpo é HTML formatado, sempre
 // sanitizado por lista branca antes de mostrar/salvar.
+//
+// Timestamp do Discord (sesh.fyi/timestamp): <t:unix> ou
+// <t:unix:estilo>, estilos t T d D f F s S R. O código fica guardado
+// como texto no HTML (no editor ele aparece literal, editável) e só
+// vira data/hora na leitura, no fuso de quem está vendo; R é relativo
+// ("em 2 horas") e atualiza com o relógio da tela.
+const DISCORD_TS_RE = /<t:(-?\d{1,12})(?::([tTdDfFsSR]))?>/g;
+
+function formatDiscordTimestamp(unix: number, style: string, now: Date): string | null {
+  const d = new Date(unix * 1000);
+  if (!Number.isFinite(unix) || Number.isNaN(d.getTime())) return null;
+  const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+  const timeSec: Intl.DateTimeFormatOptions = { ...time, second: "2-digit" };
+  const dateNum: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" };
+  const dateLong: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
+  switch (style) {
+    case "t": return d.toLocaleString("pt-BR", time);
+    case "T": return d.toLocaleString("pt-BR", timeSec);
+    case "d": return d.toLocaleString("pt-BR", dateNum);
+    case "D": return d.toLocaleString("pt-BR", dateLong);
+    case "F": return d.toLocaleString("pt-BR", { weekday: "long", ...dateLong, ...time });
+    case "s": return `${d.toLocaleString("pt-BR", dateNum)}, ${d.toLocaleString("pt-BR", time)}`;
+    case "S": return `${d.toLocaleString("pt-BR", dateNum)}, ${d.toLocaleString("pt-BR", timeSec)}`;
+    case "R": {
+      const diffSec = Math.round((d.getTime() - now.getTime()) / 1000);
+      const abs = Math.abs(diffSec);
+      const rtf = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
+      if (abs < 60) return rtf.format(diffSec, "second");
+      if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
+      if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), "hour");
+      if (abs < 2592000) return rtf.format(Math.round(diffSec / 86400), "day");
+      if (abs < 31536000) return rtf.format(Math.round(diffSec / 2592000), "month");
+      return rtf.format(Math.round(diffSec / 31536000), "year");
+    }
+    case "f":
+    default: return d.toLocaleString("pt-BR", { ...dateLong, ...time });
+  }
+}
+
+// HTML já sanitizado -> troca os códigos <t:...> do texto por <time>.
+function renderDiscordTimestamps(html: string, now: Date): string {
+  // No HTML guardado o código vai escapado (&lt;t:...&gt;); ele só
+  // volta a ser texto "<t:...>" depois do parse, nos nós de texto.
+  if (!html.includes("t:")) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+  for (const node of textNodes) {
+    const text = node.nodeValue ?? "";
+    if (!text.includes("<t:")) continue;
+    const frag = doc.createDocumentFragment();
+    let last = 0;
+    for (const m of text.matchAll(DISCORD_TS_RE)) {
+      const unix = Number(m[1]);
+      const style = m[2] ?? "f";
+      const label = formatDiscordTimestamp(unix, style, now);
+      if (label === null) continue;
+      frag.append(doc.createTextNode(text.slice(last, m.index)));
+      const el = doc.createElement("time");
+      el.className = "discord-ts";
+      el.dateTime = new Date(unix * 1000).toISOString();
+      el.title = formatDiscordTimestamp(unix, "F", now) ?? label;
+      el.textContent = label;
+      frag.append(el);
+      last = m.index + m[0].length;
+    }
+    if (last === 0) continue;
+    frag.append(doc.createTextNode(text.slice(last)));
+    node.replaceWith(frag);
+  }
+  return doc.body.innerHTML;
+}
+
+function noticeHtmlForDisplay(html: string, now: Date): string {
+  return renderDiscordTimestamps(sanitizeNoticeHtml(html), now);
+}
+
+// Título do cartaz também entende timestamp.
+function renderDiscordTimestampsText(text: string, now: Date): ReactNode {
+  if (!text.includes("<t:")) return text;
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(DISCORD_TS_RE)) {
+    const unix = Number(m[1]);
+    const label = formatDiscordTimestamp(unix, m[2] ?? "f", now);
+    if (label === null) continue;
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    parts.push(
+      <time key={m.index} className="discord-ts" dateTime={new Date(unix * 1000).toISOString()}
+        title={formatDiscordTimestamp(unix, "F", now) ?? label}>{label}</time>,
+    );
+    last = m.index + m[0].length;
+  }
+  if (last === 0) return text;
+  if (last < text.length) parts.push(text.slice(last));
+  return <>{parts}</>;
+}
+
 function sanitizeNoticeHtml(html: string): string {
+  // Protege o código do timestamp: sem isto o navegador lê <t:...>
+  // como uma tag desconhecida e o sanitizador apaga o código.
+  // Guardado escapado, ele volta como texto literal no editor.
+  html = (html || "")
+    .replace(/&lt;t:(-?\d{1,12})(?::([A-Za-z]+))?&gt;/g, (_m, unix, style) => `&lt;t:${unix}${style ? `:${style}` : ""}&gt;`)
+    .replace(/<t:(-?\d{1,12})(?::([A-Za-z]+))?>/g, (_m, unix, style) => `&lt;t:${unix}${style ? `:${style}` : ""}&gt;`);
   const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","H2","H3","UL","OL","LI","BLOCKQUOTE","A","IMG","DIV","SPAN"]);
   const doc = new DOMParser().parseFromString(html || "", "text/html");
   const walk = (node: Node) => {
@@ -784,15 +896,229 @@ async function noticeImageDataUrl(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+type NoticeIcon = "corneta" | "poring" | "mao";
+const NOTICE_ICONS: Array<{ id: NoticeIcon; label: string; category: string }> = [
+  { id: "corneta", label: "Corneta", category: "Aviso geral" },
+  { id: "poring", label: "Poring com espadas", category: "Aviso de Guerra" },
+  { id: "mao", label: "Mão", category: "Suprimentos" },
+];
+function noticeIconMeta(icon: string) {
+  return NOTICE_ICONS.find((i) => i.id === icon) ?? NOTICE_ICONS[0];
+}
+// Silhuetas desenhadas para o mural (inspiradas na referência, sem asset do jogo).
+function NoticeIconArt({ icon, size = 74 }: { icon: string; size?: number }) {
+  const fill = "#fff8ea";
+  if (icon === "poring") return (
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Poring com espadas">
+      <g stroke={fill} strokeWidth="7" strokeLinecap="round">
+        <path d="M14 18 L34 42" /><path d="M86 18 L66 42" />
+      </g>
+      <g fill={fill}>
+        <path d="M8 8 l14 4 -6 12 z" /><path d="M92 8 l-14 4 6 12 z" />
+        <ellipse cx="50" cy="62" rx="30" ry="24" />
+        <path d="M28 82 q-8 10 4 8 q8-2 8-8 zM72 82 q8 10-4 8 q-8-2-8-8 z" />
+      </g>
+      <ellipse cx="40" cy="60" rx="3.4" ry="5" fill="#b99b6b" />
+      <ellipse cx="60" cy="60" rx="3.4" ry="5" fill="#b99b6b" />
+    </svg>
+  );
+  if (icon === "mao") return (
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Mão">
+      <path fill={fill} d="M22 78 q-8-4-6-14 q2-9 14-12 l6-22 q1-7 8-6 q6 1 5 9 l-2 14 4-20 q2-7 8-5 q6 2 4 10 l-4 16 6-15 q3-6 9-3 q5 3 2 10 l-7 15 8-9 q5-5 10 0 q4 5-2 11 q-12 14-30 20 q-22 7-33 1 z" />
+    </svg>
+  );
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Corneta">
+      <path fill={fill} d="M14 62 q34 4 52-18 l8-12 q10-10 14 0 q3 12-8 22 q-24 22-58 18 q-12-1-8-10 z" />
+      <path fill={fill} d="M66 22 l4-12 q1-5 6-3 q4 2 2 8 l-5 12 zM78 28 l9-9 q4-4 8 0 q3 4-1 8 l-10 8 zM58 30 l-1-13 q0-6 6-6 q5 1 5 7 l-2 13 z" />
+      <ellipse cx="34" cy="58" rx="10" ry="6" fill="#b99b6b" transform="rotate(-14 34 58)" />
+    </svg>
+  );
+}
+
+const DEFAULT_NOTICES_GUIDE = [
+  "<p><strong>Ler aviso</strong> — toque em um cartaz para abrir o aviso completo.</p>",
+  "<p><strong>Fixado</strong> — aviso importante fica no topo do mural.</p>",
+  "<p><strong>Ícones</strong> — corneta: geral · poring: guerra · mão: suprimentos.</p>",
+  "<p><strong>Horário</strong> — timestamp do Discord no aviso vira data/hora de quem lê; o relativo mostra quanto falta.</p>",
+  "<p>Os 6 cartazes mais recentes ficam visíveis no mural.</p>",
+].join("");
+
+// Imã de geladeira do mural: imagem decorativa sobre o quadro.
+// Só o admin (castro.kamaroo@gmail.com, ctx.isMapAdmin) adiciona,
+// arrasta, redimensiona, gira e remove — trava igual na UI e no RLS.
+// Público e Guerra só veem (camada sem clique).
+async function magnetImageDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Escolhe um arquivo de imagem.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const g = canvas.getContext("2d");
+  if (!g) throw new Error("Não deu para preparar a imagem.");
+  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  // PNG para preservar a transparência do recorte.
+  return canvas.toDataURL("image/png");
+}
+
+function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<HTMLDivElement | null> }) {
+  const canEdit = ctx.isMapAdmin;
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [draft, setDraft] = useState<NoticeMagnet | null>(null);
+  const gesture = useRef<{ mode: "move" | "resize"; startX: number; startY: number; orig: NoticeMagnet } | null>(null);
+  const magnets = ctx.data.noticeMagnets.map((m) => (draft && draft.id === m.id ? draft : m));
+  const selected = magnets.find((m) => m.id === selectedId) ?? null;
+
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const begin = (e: React.PointerEvent, m: NoticeMagnet, mode: "move" | "resize") => {
+    if (!canEdit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedId(m.id);
+    gesture.current = { mode, startX: e.clientX, startY: e.clientY, orig: m };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const move = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    const board = boardRef.current;
+    if (!g || !board) return;
+    const rect = board.getBoundingClientRect();
+    if (g.mode === "move") {
+      setDraft({
+        ...g.orig,
+        x: clamp(g.orig.x + ((e.clientX - g.startX) / rect.width) * 100, 0, 100),
+        y: clamp(g.orig.y + ((e.clientY - g.startY) / rect.height) * 100, 0, 100),
+      });
+    } else {
+      setDraft({ ...g.orig, size: clamp(Math.round(g.orig.size + (e.clientX - g.startX)), 32, 360) });
+    }
+  };
+  const end = () => {
+    if (gesture.current && draft) {
+      ctx.saveNoticeMagnet({
+        id: draft.id, imageData: draft.imageData,
+        x: Math.round(draft.x * 10) / 10, y: Math.round(draft.y * 10) / 10,
+        size: draft.size, rotation: draft.rotation,
+      });
+    }
+    gesture.current = null;
+    setDraft(null);
+  };
+  const patchSelected = (patch: Partial<NoticeMagnet>) => {
+    if (!selected) return;
+    const next = { ...selected, ...patch };
+    ctx.saveNoticeMagnet({
+      id: next.id, imageData: next.imageData, x: next.x, y: next.y,
+      size: next.size, rotation: next.rotation,
+    });
+  };
+
+  return (
+    <>
+      <div className="pointer-events-none absolute inset-0 z-10" aria-hidden={!canEdit}>
+        {magnets.map((m) => (
+          <div
+            key={m.id}
+            className={`absolute ${canEdit ? "pointer-events-auto cursor-grab touch-none active:cursor-grabbing" : ""} ${selectedId === m.id && canEdit ? "outline-2 outline-dashed outline-[#8a5a2b] outline-offset-2" : ""}`}
+            style={{
+              left: `${m.x}%`, top: `${m.y}%`, width: m.size,
+              transform: `translate(-50%, -50%) rotate(${m.rotation}deg)`,
+            }}
+            onPointerDown={canEdit ? (e) => begin(e, m, "move") : undefined}
+            onPointerMove={canEdit ? move : undefined}
+            onPointerUp={canEdit ? end : undefined}
+            onPointerCancel={canEdit ? end : undefined}
+            role={canEdit ? "button" : undefined}
+            aria-label={canEdit ? "Imã do mural: arrasta para mover" : undefined}
+          >
+            <img src={m.imageData} alt="" draggable={false}
+              className="block h-auto w-full select-none drop-shadow-[0_3px_4px_rgba(70,45,10,0.45)]" />
+            {canEdit && selectedId === m.id && (
+              <span
+                aria-hidden="true"
+                className="absolute -bottom-2 -right-2 flex h-6 w-6 cursor-nwse-resize touch-none items-center justify-center rounded-full bg-[#8a5a2b] text-[11px] font-bold text-white shadow"
+                onPointerDown={(e) => begin(e, m, "resize")}
+                onPointerMove={move}
+                onPointerUp={end}
+                onPointerCancel={end}
+              >↘</span>
+            )}
+          </div>
+        ))}
+      </div>
+      {canEdit && selected && (
+        <div className="relative z-20 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-[#fff8e8]/95 px-3 py-2 text-sm text-[#4a3517] shadow">
+          <span className="font-bold">Imã</span>
+          <Btn variant="chip" ariaLabel="Diminuir imã" onClick={() => patchSelected({ size: clamp(selected.size - 16, 32, 360) })}>−</Btn>
+          <input type="range" min={32} max={360} value={selected.size} aria-label="Tamanho do imã"
+            onChange={(e) => setDraft({ ...selected, size: Number(e.target.value) })}
+            onPointerUp={() => { if (draft) patchSelected({ size: draft.size }); setDraft(null); }}
+            className="w-28" />
+          <Btn variant="chip" ariaLabel="Aumentar imã" onClick={() => patchSelected({ size: clamp(selected.size + 16, 32, 360) })}>+</Btn>
+          <span className="text-xs font-semibold">{selected.size}px</span>
+          <Btn variant="chip" onClick={() => patchSelected({ rotation: selected.rotation - 5 })}>⟲ Girar</Btn>
+          <Btn variant="chip" onClick={() => patchSelected({ rotation: selected.rotation + 5 })}>⟳ Girar</Btn>
+          <Btn variant="chip" onClick={() => { if (confirm("Remover esse imã do mural?")) { ctx.deleteNoticeMagnet(selected.id); setSelectedId(null); } }}>
+            <Trash2 size={14} /> Remover
+          </Btn>
+          <Btn variant="chip" onClick={() => setSelectedId(null)}>Fechar</Btn>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Avisos({ ctx }: { ctx: Ctx }) {
   const [editing, setEditing] = useState<Notice | null | "novo">(null);
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
+  const [editingGuide, setEditingGuide] = useState(false);
+  const guideRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const addMagnet = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const imageData = await magnetImageDataUrl(file);
+      ctx.saveNoticeMagnet({ imageData, x: 50, y: 16, size: 120, rotation: -3 });
+    } catch (e) {
+      ctx.notify(e instanceof Error ? e.message : "Não deu para usar essa imagem.");
+    }
+  };
   const notices = ctx.data.notices;
+  const visible = showOlder ? notices : notices.slice(0, 6);
+  const selected = visible.find((n) => n.id === selectedId) ?? visible[0] ?? null;
+  const guideHtml = sanitizeNoticeHtml(ctx.data.settings.noticesGuideHtml || DEFAULT_NOTICES_GUIDE);
+  const guideDisplayHtml = renderDiscordTimestamps(guideHtml, ctx.now);
+  useEffect(() => {
+    if (editingGuide && guideRef.current) guideRef.current.innerHTML = guideHtml;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingGuide]);
+  const saveGuide = () => {
+    const s = ctx.data.settings;
+    ctx.saveSettings({
+      guildName: s.guildName, kingdom: s.kingdom, battleDays: s.battleDays,
+      battleStart: s.battleStart, battleEnd: s.battleEnd, meetingPoint: s.meetingPoint,
+      guideText: s.guideText,
+      noticesGuideHtml: sanitizeNoticeHtml(guideRef.current?.innerHTML ?? ""),
+    });
+    setEditingGuide(false);
+  };
   return (
     <Panel
-      title="Avisos da equipe"
-      action={ctx.isGuerra && editing === null ? (
-        <Btn variant="chip" onClick={() => setEditing("novo")}><Plus size={15} /> Novo aviso</Btn>
+      title="Mural de avisos"
+      action={editing === null && (ctx.isGuerra || ctx.isMapAdmin) ? (
+        <span className="flex flex-wrap gap-2">
+          {ctx.isMapAdmin && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium">
+              <ImagePlus size={15} /> Adicionar imã
+              <input type="file" accept="image/*" className="sr-only"
+                onChange={(e) => { void addMagnet(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          )}
+          {ctx.isGuerra && <Btn variant="chip" onClick={() => setEditing("novo")}><Plus size={15} /> Novo aviso</Btn>}
+        </span>
       ) : undefined}
     >
       {editing !== null && ctx.isGuerra && (
@@ -803,51 +1129,139 @@ function Avisos({ ctx }: { ctx: Ctx }) {
           onClose={() => setEditing(null)}
         />
       )}
-      {notices.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">
-          {ctx.isGuerra
-            ? "Nenhum aviso ainda. Publica o primeiro aviso importante para a equipe ver aqui na Home."
-            : "Nenhum aviso da equipe por enquanto."}
-        </p>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {notices.map((n) => {
-            const body = sanitizeNoticeHtml(n.bodyHtml);
-            const plain = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-            const isLong = plain.length > 520;
-            const open = expanded === n.id;
-            return (
-              <article key={n.id} className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-                {n.imageData && <img src={n.imageData} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />}
-                <div className="p-4">
-                  <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--dim)]">
-                    {n.pinned === 1 && <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 font-bold text-[var(--on-accent)]"><Pin size={12} /> Fixado</span>}
-                    {ctx.isGuerra && n.published !== 1 && <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 font-bold text-[var(--danger)]">Rascunho</span>}
-                    <span>{n.createdAt ? fmtDateTime(n.createdAt) : ""}{n.authorName ? ` · ${n.authorName}` : ""}</span>
-                  </div>
-                  <h3 className="font-display text-xl font-bold leading-snug">{n.title}</h3>
-                  <div
-                    className={`notice-body mt-2 text-sm leading-relaxed ${isLong && !open ? "line-clamp-[8]" : ""}`}
-                    dangerouslySetInnerHTML={{ __html: body }}
-                  />
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {isLong && <Btn variant="chip" onClick={() => setExpanded(open ? null : n.id)}>{open ? "Ler menos" : "Ler mais"}</Btn>}
-                    {ctx.isGuerra && (
-                      <>
-                        <Btn variant="chip" onClick={() => setEditing(n)}><Pencil size={14} /> Editar</Btn>
-                        <Btn variant="chip" onClick={() => { if (confirm(`Excluir o aviso “${n.title}”?`)) ctx.deleteNotice(n.id); }}>
-                          <Trash2 size={14} /> Excluir
-                        </Btn>
-                      </>
-                    )}
-                  </div>
+      <div ref={boardRef} className="notice-board relative rounded-2xl p-3 sm:p-4">
+        <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+          <div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {visible.map((n, idx) => {
+                const meta = noticeIconMeta(n.icon);
+                const active = selected?.id === n.id;
+                return (
+                  <button
+                    key={n.id} type="button" onClick={() => setSelectedId(n.id)}
+                    aria-pressed={active}
+                    className={`notice-poster ${idx % 2 ? "rotate-[1.1deg]" : "-rotate-[1.1deg]"} ${active ? "notice-poster-active" : ""} ${n.published !== 1 ? "opacity-75 saturate-50" : ""}`}
+                  >
+                    <span className="notice-blob"><NoticeIconArt icon={n.icon} size={62} /></span>
+                    <span className="mt-1 block text-[11px] font-semibold text-[#6d5433]">📍 {meta.category}</span>
+                    <span className="notice-poster-title">{renderDiscordTimestampsText(n.title, ctx.now)}</span>
+                    <span className="mt-2 block text-[12px] font-bold text-[#7a5c33]">
+                      {n.published !== 1 ? "Rascunho" : n.pinned === 1 ? "📌 Fixado" : "Em andamento…"}
+                    </span>
+                  </button>
+                );
+              })}
+              {Array.from({ length: Math.max(0, 6 - visible.length) }).map((_, i) => (
+                <div key={`vazio-${i}`} className={`notice-poster notice-poster-empty ${i % 2 ? "rotate-[1deg]" : "-rotate-[1deg]"}`} aria-hidden="true">
+                  <span className="notice-blob opacity-40"><NoticeIconArt icon="corneta" size={52} /></span>
+                  <span className="mt-2 block text-[12px] font-semibold text-[#8a7350]">Sem aviso</span>
                 </div>
+              ))}
+            </div>
+            {notices.length > 6 && (
+              <div className="mt-3 text-center">
+                <Btn variant="chip" onClick={() => setShowOlder(!showOlder)}>
+                  {showOlder ? "Mostrar só os 6 do mural" : `Ver avisos anteriores (${notices.length - 6})`}
+                </Btn>
+              </div>
+            )}
+            {selected ? (
+              <article className="notice-paper mt-4 p-4">
+                {selected.imageData && <img src={selected.imageData} alt="" loading="lazy" className="mb-3 aspect-[16/9] w-full rounded-xl object-cover" />}
+                <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-[#7a5c33]">
+                  <span className="font-bold">{noticeIconMeta(selected.icon).category}</span>
+                  {selected.pinned === 1 && <span className="inline-flex items-center gap-1 rounded-full bg-[#8a5a2b] px-2 py-0.5 font-bold text-white"><Pin size={12} /> Fixado</span>}
+                  {ctx.isGuerra && selected.published !== 1 && <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 font-bold text-[var(--danger)]">Rascunho</span>}
+                  <span>{selected.createdAt ? fmtDateTime(selected.createdAt) : ""}{selected.authorName ? ` · ${selected.authorName}` : ""}</span>
+                </div>
+                <h3 className="font-display text-2xl font-bold leading-snug text-[#4a3517]">{renderDiscordTimestampsText(selected.title, ctx.now)}</h3>
+                <div className="notice-body mt-2 text-sm leading-relaxed text-[#4a3517]"
+                  dangerouslySetInnerHTML={{ __html: noticeHtmlForDisplay(selected.bodyHtml, ctx.now) }} />
+                {ctx.isGuerra && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Btn variant="chip" onClick={() => setEditing(selected)}><Pencil size={14} /> Editar</Btn>
+                    <Btn variant="chip" onClick={() => { if (confirm(`Excluir o aviso “${selected.title}”?`)) ctx.deleteNotice(selected.id); }}>
+                      <Trash2 size={14} /> Excluir
+                    </Btn>
+                  </div>
+                )}
               </article>
-            );
-          })}
+            ) : (
+              <p className="notice-paper mt-4 p-4 text-sm text-[#6d5433]">
+                {ctx.isGuerra ? "Nenhum aviso ainda. Publica o primeiro cartaz do mural." : "Nenhum aviso da equipe por enquanto."}
+              </p>
+            )}
+          </div>
+          <aside className="notice-paper relative h-fit p-4">
+            <h3 className="notice-guide-title">Guia do mural</h3>
+            {editingGuide && ctx.isGuerra ? (
+              <div className="mt-3 space-y-2">
+                <div ref={guideRef} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
+                  aria-label="Informações do mural"
+                  className="notice-body min-h-36 rounded-lg border border-[#c9a86a] bg-white/70 px-3 py-2 text-sm leading-relaxed text-[#4a3517] outline-none" />
+                <TimestampInserter editorRef={guideRef} />
+                <div className="flex flex-wrap gap-2">
+                  <Btn variant="primary" onClick={saveGuide}><Check size={15} /> Salvar guia</Btn>
+                  <Btn onClick={() => setEditingGuide(false)}>Cancelar</Btn>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="notice-body mt-3 text-sm leading-relaxed text-[#4a3517]"
+                  dangerouslySetInnerHTML={{ __html: guideDisplayHtml }} />
+                {ctx.isGuerra && (
+                  <div className="mt-3">
+                    <Btn variant="chip" onClick={() => setEditingGuide(true)}><Pencil size={14} /> Editar informações</Btn>
+                  </div>
+                )}
+              </>
+            )}
+          </aside>
         </div>
-      )}
+        <NoticeMagnets ctx={ctx} boardRef={boardRef} />
+      </div>
     </Panel>
+  );
+}
+
+// Ajudante do editor: monta o código <t:unix:estilo> a partir de
+// data/hora + formato, ou a equipe cola o código pronto do
+// sesh.fyi/timestamp — os dois são lidos igual na exibição.
+function TimestampInserter({ editorRef }: { editorRef: React.RefObject<HTMLDivElement | null> }) {
+  const [when, setWhen] = useState("");
+  const [style, setStyle] = useState("F");
+  const insert = () => {
+    const d = when ? new Date(when) : null;
+    if (!d || Number.isNaN(d.getTime())) return;
+    const code = `<t:${Math.floor(d.getTime() / 1000)}:${style}>`;
+    editorRef.current?.focus();
+    document.execCommand("insertText", false, code);
+  };
+  return (
+    <div className="flex flex-wrap items-end gap-2 text-sm">
+      <label className="block">
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Timestamp (data/hora)</span>
+        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
+          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5" />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Formato</span>
+        <select value={style} onChange={(e) => setStyle(e.target.value)}
+          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5">
+          <option value="F">Data completa + hora</option>
+          <option value="f">Data + hora</option>
+          <option value="R">Relativo (quanto falta)</option>
+          <option value="t">Só hora</option>
+          <option value="d">Só data</option>
+          <option value="D">Data por extenso</option>
+          <option value="s">Data curta + hora</option>
+        </select>
+      </label>
+      <Btn variant="chip" onClick={insert} disabled={!when}>Inserir timestamp</Btn>
+      <span className="w-full text-xs text-[var(--dim)]">
+        Ou cola o código pronto do Discord/sesh, ex. {"<t:1798678800:F>"} ou {"<t:1798678800:R>"} — no mural ele vira a data/hora de quem lê.
+      </span>
+    </div>
   );
 }
 
@@ -856,6 +1270,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
   const [imageData, setImageData] = useState(initial?.imageData ?? "");
   const [pinned, setPinned] = useState(initial?.pinned === 1);
   const [published, setPublished] = useState(initial ? initial.published === 1 : true);
+  const [icon, setIcon] = useState<NoticeIcon>((initial?.icon as NoticeIcon) || "corneta");
   const editorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (editorRef.current) editorRef.current.innerHTML = sanitizeNoticeHtml(initial?.bodyHtml ?? "");
@@ -897,7 +1312,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
         if (!bodyHtml.replace(/<[^>]+>/g, "").trim() && !bodyHtml.includes("<img")) { ctx.notify("Escreve o texto do aviso."); return; }
         ctx.saveNotice({
           ...(initial ? { id: initial.id } : {}),
-          title: title.trim(), bodyHtml, imageData,
+          title: title.trim(), bodyHtml, imageData, icon,
           authorName: initial?.authorName || ctx.data.access.name || "Equipe",
           pinned: pinned ? 1 : 0, published: published ? 1 : 0,
         });
@@ -908,6 +1323,19 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
         <input {...FIELDS.notice.title} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140}
           placeholder="Ex.: Mudança no horário da guerra" className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2" />
       </Field>
+      <div>
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Ícone do cartaz</span>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Ícone do cartaz">
+          {NOTICE_ICONS.map((opt) => (
+            <button key={opt.id} type="button" role="radio" aria-checked={icon === opt.id}
+              onClick={() => setIcon(opt.id)}
+              className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${icon === opt.id ? "border-[var(--accent)] bg-[var(--surface2)]" : "border-[var(--border)] bg-[var(--surface)]"}`}>
+              <span className="notice-blob notice-blob-sm"><NoticeIconArt icon={opt.id} size={30} /></span>
+              {opt.label} · {opt.category}
+            </button>
+          ))}
+        </div>
+      </div>
       <div>
         <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Imagem de capa (opcional)</span>
         {imageData ? (
@@ -947,6 +1375,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
           data-placeholder="Escreve o aviso aqui…"
           className="notice-body min-h-36 rounded-b-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--accent)]"
         />
+        <div className="mt-2"><TimestampInserter editorRef={editorRef} /></div>
       </div>
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="inline-flex items-center gap-2"><input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} /> Fixar no topo</label>

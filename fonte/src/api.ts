@@ -45,7 +45,7 @@ export interface Access {
 export interface Settings {
   guildName: string; kingdom: string; battleDays: string;
   battleStart: string; battleEnd: string; meetingPoint: string;
-  guideText: string; seeded: number;
+  guideText: string; noticesGuideHtml: string; seeded: number;
 }
 export interface Member {
   id: number; name: string; className: string; level: number | null;
@@ -98,8 +98,13 @@ export interface MapItem {
   id: number; name: string; faction: string; icon: string;
   x: number; y: number; size: number;
 }
+export interface NoticeMagnet {
+  id: number; imageData: string;
+  x: number; y: number; size: number; rotation: number;
+}
 export interface Notice {
   id: number; title: string; bodyHtml: string; imageData: string;
+  icon: string;
   authorName: string; pinned: number; published: number;
   createdAt: string; updatedAt: string;
 }
@@ -116,7 +121,7 @@ export interface State {
   members: Member[]; legions: Legion[]; territories: Territory[];
   battles: Battle[]; presence: Presence[]; supplies: Supply[];
   teams: Team[]; teamSlots: TeamSlot[]; diplomacy: Diplomacy[];
-  checklist: ChecklistItem[]; factions: Faction[]; mapItems: MapItem[]; notices: Notice[];
+  checklist: ChecklistItem[]; factions: Faction[]; mapItems: MapItem[]; notices: Notice[]; noticeMagnets: NoticeMagnet[];
 }
 
 // ---------- sessão ----------
@@ -272,12 +277,12 @@ function demoState(): State {
     settings: {
       guildName: "-VENDETTA-", kingdom: "", battleDays: "3,6,0",
       battleStart: "20:00", battleEnd: "21:00", meetingPoint: "",
-      guideText: "", seeded: 4,
+      guideText: "", noticesGuideHtml: "", seeded: 4,
     },
     members: [], legions: [],
     territories: [],
     battles: [], presence: [], supplies: [], teams: [], teamSlots: [],
-    diplomacy: [], checklist: [], mapItems: [], notices: [],
+    diplomacy: [], checklist: [], mapItems: [], notices: [], noticeMagnets: [],
     factions: (seedFactions as any[]).map((f, i) => ({
       id: i + 1, slug: f.slug, name: f.name, god: f.god, epithet: "",
       color: f.color, description: "", notes: "", sort: f.sort,
@@ -313,7 +318,7 @@ async function getState(): Promise<State> {
 
   if (!isGuerra) {
     // Público: só as views com lista branca (o resto nem sai do banco).
-    const [settings, members, legions, territories, battles, presence, supplies, teams, factions, mapItems, notices] =
+    const [settings, members, legions, territories, battles, presence, supplies, teams, factions, mapItems, notices, noticeMagnets] =
       await Promise.all([
         safeRows(rest("gw_public_settings", { query: "select=*" })),
         safeRows(rest("gw_public_members", { query: "select=*&order=name.asc" })),
@@ -326,6 +331,7 @@ async function getState(): Promise<State> {
         safeRows(rest("gw_public_factions", { query: "select=*&order=sort.asc" })),
         safeRows(rest("gw_public_map_items", { query: "select=*&order=id.asc" })),
         safeRows(rest("gw_public_notices", { query: "select=*&order=pinned.desc,created_at.desc" })),
+        safeRows(rest("gw_public_notice_magnets", { query: "select=*&order=id.asc" })),
       ]);
     const s = settings?.[0] ?? {};
     return {
@@ -334,7 +340,7 @@ async function getState(): Promise<State> {
         guildName: s.guild_name ?? "-VENDETTA-", kingdom: s.kingdom ?? "",
         battleDays: s.battle_days ?? "3,6,0", battleStart: s.battle_start ?? "20:00",
         battleEnd: s.battle_end ?? "21:00", meetingPoint: s.meeting_point ?? "",
-        guideText: "", seeded: 4,
+        guideText: "", noticesGuideHtml: s.notices_guide_html ?? "", seeded: 4,
       },
       members: members.map((r: any) => rowToCamel<Member>(r, { pact: "", role: "", availability: "", notes: "" })),
       legions: legions.map((r: any) => rowToCamel<Legion>(r, { commander: "", notes: "" })),
@@ -346,11 +352,12 @@ async function getState(): Promise<State> {
       teamSlots: [], diplomacy: [], checklist: [],
       factions: factions.map((r: any) => rowToCamel<Faction>(r, { epithet: "", description: "", notes: "" })),
       mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
-      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+      noticeMagnets: (noticeMagnets ?? []).map((r: any) => rowToCamel<NoticeMagnet>(r, { imageData: "", x: 50, y: 50, size: 120, rotation: 0 })),
     };
   }
 
-  const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles, mapItems, notices] =
+  const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles, mapItems, notices, noticeMagnets] =
     await Promise.all([
       safeRows(rest("gw_settings", { query: "id=eq.1&select=*" })),
       safeRows(rest("gw_members", { query: "select=*&order=name.asc" })),
@@ -367,6 +374,7 @@ async function getState(): Promise<State> {
       safeRows(rest("profiles", { query: "select=*&order=created_at.asc" })),
       safeRows(rest("gw_map_items", { query: "select=*&order=id.asc" })),
       safeRows(rest("gw_notices", { query: "select=*&order=pinned.desc,created_at.desc" })),
+      safeRows(rest("gw_notice_magnets", { query: "select=*&order=id.asc" })),
     ]);
   const s = settings?.[0] ?? {};
   return {
@@ -384,7 +392,7 @@ async function getState(): Promise<State> {
       guildName: s.guild_name ?? "-VENDETTA-", kingdom: s.kingdom ?? "",
       battleDays: s.battle_days ?? "3,6,0", battleStart: s.battle_start ?? "20:00",
       battleEnd: s.battle_end ?? "21:00", meetingPoint: s.meeting_point ?? "",
-      guideText: s.guide_text ?? DEFAULT_GUIDE, seeded: s.seeded ?? 4,
+      guideText: s.guide_text ?? DEFAULT_GUIDE, noticesGuideHtml: s.notices_guide_html ?? "", seeded: s.seeded ?? 4,
     },
     members: members.map((r: any) => rowToCamel<Member>(r, {})),
     legions: legions.map((r: any) => rowToCamel<Legion>(r, {})),
@@ -398,7 +406,8 @@ async function getState(): Promise<State> {
     checklist: checklist.map((r: any) => rowToCamel<ChecklistItem>(r, {})),
     factions: factions.map((r: any) => rowToCamel<Faction>(r, {})),
     mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
-    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+    noticeMagnets: (noticeMagnets ?? []).map((r: any) => rowToCamel<NoticeMagnet>(r, { imageData: "", x: 50, y: 50, size: 120, rotation: 0 })),
   };
 }
 
@@ -424,7 +433,7 @@ export const api = {
 
   saveFaction: (a: { id: number; name: string; god: string; epithet: string; color: string; description: string; notes: string }) =>
     saveRow("gw_factions", a).then(() => ({ ok: true as const })),
-  saveSettings: async (a: { guildName: string; kingdom: string; battleDays: string; battleStart: string; battleEnd: string; meetingPoint: string; guideText: string }) => {
+  saveSettings: async (a: { guildName: string; kingdom: string; battleDays: string; battleStart: string; battleEnd: string; meetingPoint: string; guideText: string; noticesGuideHtml?: string }) => {
     await rest("gw_settings", { method: "PATCH", query: "id=eq.1", body: argsToSnake(a), prefer: "return=minimal" });
     return { ok: true as const };
   },
@@ -467,9 +476,13 @@ export const api = {
     return { ok: true as const };
   },
 
-  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; authorName: string; pinned: number; published: number }) =>
+  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; icon: string; authorName: string; pinned: number; published: number }) =>
     saveRow("gw_notices", a),
   deleteNotice: (a: { id: number }) => deleteRow("gw_notices", a.id),
+  // Imãs do mural: escrita só do admin (RLS is_map_admin no banco).
+  saveNoticeMagnet: (a: { id?: number; imageData: string; x: number; y: number; size: number; rotation: number }) =>
+    saveRow("gw_notice_magnets", a),
+  deleteNoticeMagnet: (a: { id: number }) => deleteRow("gw_notice_magnets", a.id),
   saveSupply: (a: { id?: number; name: string; quantity: number; needed: number; responsible: string; status: Supply["status"]; destinationTerritoryId: number | null; destination: string; notes: string }) =>
     saveRow("gw_supplies", a),
   deleteSupply: (a: { id: number }) => deleteRow("gw_supplies", a.id),
