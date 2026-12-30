@@ -212,7 +212,8 @@
 .notice-poster-active{box-shadow:0 8px 18px rgba(70,45,10,.45),inset 0 0 0 2px #b97f35,inset 0 0 0 6px #fff8e2,inset 0 0 0 8px #d99a3d}
 .notice-poster-empty{cursor:default;opacity:.65}
 .notice-poster-title{margin-top:6px;padding:3px 8px;border-radius:4px;background:rgba(190,155,95,.28);font-weight:700;font-size:13px;line-height:1.25;color:#5b421d;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.notice-blob{display:inline-flex;align-items:center;justify-content:center;width:84px;height:84px;background:#cbb086;border-radius:58% 42% 55% 45%/48% 58% 42% 52%;box-shadow:inset 0 0 0 3px rgba(255,248,234,.55)}
+.notice-blob{display:inline-flex;align-items:center;justify-content:center;width:84px;height:84px}
+.notice-icon-img{display:block;object-fit:contain;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 2px 3px rgba(90,55,15,.28))}
 .notice-blob-sm{width:42px;height:42px}
 .notice-paper{position:relative;border-radius:8px;background:linear-gradient(170deg,#fffaf0,#f7ead0);box-shadow:0 4px 12px rgba(70,45,10,.3),inset 0 0 0 2px #e0c896}
 .discord-ts{background:rgba(120,90,40,.18);border-radius:4px;padding:0 4px;font-weight:600;white-space:nowrap}
@@ -236,4 +237,4 @@
 .notice-modal-body table{display:block;max-width:100%;overflow-x:auto}
 .notice-modal-body .discord-ts{white-space:normal}
 .notice-modal-accept{min-width:min(240px,80%);padding:11px 34px;border-radius:999px;background:linear-gradient(180deg,#ffb04d,#f28c28);color:#fff;font-weight:800;font-size:17px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.65),0 4px 12px rgba(160,90,20,.4);cursor:pointer}
-@media (max-width:640px){.notice-modal-backdrop{padding:8px}.notice-modal-wrap{width:calc(100vw - 16px)}.notice-modal-board{inset:8px -4px -8px 6px}.notice-modal-scroll{padding:18px 16px 22px}.notice-modal-blob{width:88px;height:88px}}
+@media (max-width:640px){.notice-modal-backdrop{padding:8px}.notice-modal-wrap{width:calc(100vw - 16px)}.notice-modal-board{inset:8px -4px -8px 6px}.notice-modal-scroll{padding:18px 16px 22px}.notice-modal-blob{width:88px;height:88px}.notice-modal-blob .notice-icon-img{width:88px!important;height:88px!important}}

@@ -30,6 +30,11 @@ import iconeAssassino from "./assets/classes/assassino.png";
 import iconeArruaceiro from "./assets/classes/arruaceiro.png";
 import iconeFerreiro from "./assets/classes/ferreiro.png";
 import iconeAlquimista from "./assets/classes/alquimista.png";
+// Ícones do mural enviados pelo Kam (30/12), recortados com fundo
+// transparente: corneta = geral, poring = guerra, mão = suprimentos.
+import iconeAvisoCorneta from "./assets/avisos/icone-corneta.webp";
+import iconeAvisoPoring from "./assets/avisos/icone-poring.webp";
+import iconeAvisoMao from "./assets/avisos/icone-mao.webp";
 
 type State = ApiResponse<typeof api, "getState">;
 type Member = State["members"][number];
@@ -905,34 +910,18 @@ const NOTICE_ICONS: Array<{ id: NoticeIcon; label: string; category: string }> =
 function noticeIconMeta(icon: string) {
   return NOTICE_ICONS.find((i) => i.id === icon) ?? NOTICE_ICONS[0];
 }
-// Silhuetas desenhadas para o mural (inspiradas na referência, sem asset do jogo).
+// Ícones do mural: imagens enviadas pelo Kam, fundo transparente
+// (a mancha bege com a silhueta já vem na própria imagem).
+const NOTICE_ICON_SRC: Record<NoticeIcon, string> = {
+  corneta: iconeAvisoCorneta,
+  poring: iconeAvisoPoring,
+  mao: iconeAvisoMao,
+};
 function NoticeIconArt({ icon, size = 74 }: { icon: string; size?: number }) {
-  const fill = "#fff8ea";
-  if (icon === "poring") return (
-    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Poring com espadas">
-      <g stroke={fill} strokeWidth="7" strokeLinecap="round">
-        <path d="M14 18 L34 42" /><path d="M86 18 L66 42" />
-      </g>
-      <g fill={fill}>
-        <path d="M8 8 l14 4 -6 12 z" /><path d="M92 8 l-14 4 6 12 z" />
-        <ellipse cx="50" cy="62" rx="30" ry="24" />
-        <path d="M28 82 q-8 10 4 8 q8-2 8-8 zM72 82 q8 10-4 8 q-8-2-8-8 z" />
-      </g>
-      <ellipse cx="40" cy="60" rx="3.4" ry="5" fill="#b99b6b" />
-      <ellipse cx="60" cy="60" rx="3.4" ry="5" fill="#b99b6b" />
-    </svg>
-  );
-  if (icon === "mao") return (
-    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Mão">
-      <path fill={fill} d="M22 78 q-8-4-6-14 q2-9 14-12 l6-22 q1-7 8-6 q6 1 5 9 l-2 14 4-20 q2-7 8-5 q6 2 4 10 l-4 16 6-15 q3-6 9-3 q5 3 2 10 l-7 15 8-9 q5-5 10 0 q4 5-2 11 q-12 14-30 20 q-22 7-33 1 z" />
-    </svg>
-  );
+  const meta = noticeIconMeta(icon);
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Corneta">
-      <path fill={fill} d="M14 62 q34 4 52-18 l8-12 q10-10 14 0 q3 12-8 22 q-24 22-58 18 q-12-1-8-10 z" />
-      <path fill={fill} d="M66 22 l4-12 q1-5 6-3 q4 2 2 8 l-5 12 zM78 28 l9-9 q4-4 8 0 q3 4-1 8 l-10 8 zM58 30 l-1-13 q0-6 6-6 q5 1 5 7 l-2 13 z" />
-      <ellipse cx="34" cy="58" rx="10" ry="6" fill="#b99b6b" transform="rotate(-14 34 58)" />
-    </svg>
+    <img src={NOTICE_ICON_SRC[meta.id]} alt={meta.label} width={size} height={size}
+      draggable={false} className="notice-icon-img" style={{ width: size, height: size }} />
   );
 }
 
@@ -1150,7 +1139,7 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                     aria-pressed={active}
                     className={`notice-poster ${idx % 2 ? "rotate-[1.1deg]" : "-rotate-[1.1deg]"} ${active ? "notice-poster-active" : ""} ${n.published !== 1 ? "opacity-75 saturate-50" : ""}`}
                   >
-                    <span className="notice-blob"><NoticeIconArt icon={n.icon} size={62} /></span>
+                    <span className="notice-blob"><NoticeIconArt icon={n.icon} size={84} /></span>
                     <span className="mt-1 block text-[11px] font-semibold text-[#6d5433]">📍 {meta.category}</span>
                     <span className="notice-poster-title">{renderDiscordTimestampsText(n.title, ctx.now)}</span>
                     <span className="mt-2 block text-[12px] font-bold text-[#7a5c33]">
@@ -1161,7 +1150,7 @@ function Avisos({ ctx }: { ctx: Ctx }) {
               })}
               {Array.from({ length: Math.max(0, 6 - visible.length) }).map((_, i) => (
                 <div key={`vazio-${i}`} className={`notice-poster notice-poster-empty ${i % 2 ? "rotate-[1deg]" : "-rotate-[1deg]"}`} aria-hidden="true">
-                  <span className="notice-blob opacity-40"><NoticeIconArt icon="corneta" size={52} /></span>
+                  <span className="notice-blob opacity-40"><NoticeIconArt icon="corneta" size={72} /></span>
                   <span className="mt-2 block text-[12px] font-semibold text-[#8a7350]">Sem aviso</span>
                 </div>
               ))}
@@ -1191,6 +1180,14 @@ function Avisos({ ctx }: { ctx: Ctx }) {
               <>
                 <div className="notice-body mt-3 text-sm leading-relaxed text-[#4a3517]"
                   dangerouslySetInnerHTML={{ __html: guideDisplayHtml }} />
+                <div className="mt-3 flex items-start justify-between gap-2 border-t border-[#d8bd85] pt-3">
+                  {NOTICE_ICONS.map((opt) => (
+                    <span key={opt.id} className="flex flex-1 flex-col items-center gap-1 text-center">
+                      <NoticeIconArt icon={opt.id} size={52} />
+                      <span className="text-[11px] font-bold leading-tight text-[#6d5433]">{opt.category}</span>
+                    </span>
+                  ))}
+                </div>
                 {ctx.isGuerra && (
                   <div className="mt-3">
                     <Btn variant="chip" onClick={() => setEditingGuide(true)}><Pencil size={14} /> Editar informações</Btn>
@@ -1213,7 +1210,7 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                 onClick={() => setSelectedId(null)}><X size={20} /></button>
               <div className="notice-modal-scroll">
                 <div className="flex justify-center pt-1">
-                  <span className="notice-blob notice-modal-blob"><NoticeIconArt icon={selected.icon} size={76} /></span>
+                  <span className="notice-blob notice-modal-blob"><NoticeIconArt icon={selected.icon} size={104} /></span>
                 </div>
                 <p className="mt-2 text-center text-xs font-bold text-[#7a5c33]">📍 {noticeIconMeta(selected.icon).category}</p>
                 <h3 className="notice-modal-title">{renderDiscordTimestampsText(selected.title, ctx.now)}</h3>
@@ -1351,7 +1348,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
             <button key={opt.id} type="button" role="radio" aria-checked={icon === opt.id}
               onClick={() => setIcon(opt.id)}
               className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${icon === opt.id ? "border-[var(--accent)] bg-[var(--surface2)]" : "border-[var(--border)] bg-[var(--surface)]"}`}>
-              <span className="notice-blob notice-blob-sm"><NoticeIconArt icon={opt.id} size={30} /></span>
+              <span className="notice-blob notice-blob-sm"><NoticeIconArt icon={opt.id} size={42} /></span>
               {opt.label} · {opt.category}
             </button>
           ))}
