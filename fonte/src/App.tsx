@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, CalendarDays, Castle, Check, ClipboardCopy, Crosshair, Crown, Flag,
+  AlertTriangle, Bold, CalendarDays, Castle, Check, ClipboardCopy, Crosshair, Crown, Eraser, Flag,
+  Heading2, ImagePlus, Italic, Link2, List, ListOrdered, Pilcrow, Pin, Quote, Underline,
   Handshake, History, Map as MapIcon, MonitorSmartphone, Moon, Package, Pencil, Plus, ScrollText, Sun,
   Maximize, Settings as SettingsIcon, Shield, Swords, Trash2, Users, UsersRound, X, ZoomIn, ZoomOut,
 } from "lucide-react";
@@ -41,6 +42,7 @@ type TeamSlot = State["teamSlots"][number];
 type Diplomacy = State["diplomacy"][number];
 type Faction = State["factions"][number];
 type MapItem = State["mapItems"][number];
+type Notice = State["notices"][number];
 
 type Tab = "hoje" | "general" | "cadastrados" | "mapa" | "faccoes" | "batalhas" | "cla" | "legioes" | "equipes" | "suprimentos" | "diplomacia" | "historico" | "guia";
 
@@ -451,6 +453,8 @@ export function App() {
   const deleteBattle = useMutation({ mutationFn: (id: number) => api.deleteBattle({ id }), onSuccess: done("Batalha removida."), onError });
   const setPresence = useMutation({ mutationFn: (a: Parameters<typeof api.setPresence>[0]) => api.setPresence(a), onSuccess: invalidate, onError });
   const clearPresence = useMutation({ mutationFn: (a: Parameters<typeof api.clearPresence>[0]) => api.clearPresence(a), onSuccess: invalidate, onError });
+  const saveNotice = useMutation({ mutationFn: (a: Parameters<typeof api.saveNotice>[0]) => api.saveNotice(a), onSuccess: done("Aviso salvo."), onError });
+  const deleteNotice = useMutation({ mutationFn: (id: number) => api.deleteNotice({ id }), onSuccess: done("Aviso excluído."), onError });
   const saveSupply = useMutation({ mutationFn: (a: Parameters<typeof api.saveSupply>[0]) => api.saveSupply(a), onSuccess: done("Suprimento salvo."), onError });
   const deleteSupply = useMutation({ mutationFn: (id: number) => api.deleteSupply({ id }), onSuccess: done("Suprimento removido."), onError });
   const saveDiplomacy = useMutation({ mutationFn: (a: Parameters<typeof api.saveDiplomacy>[0]) => api.saveDiplomacy(a), onSuccess: done("Relação salva."), onError });
@@ -549,6 +553,8 @@ export function App() {
     deleteBattle: (id) => deleteBattle.mutate(id),
     setPresence: (a) => setPresence.mutate(a),
     clearPresence: (a) => clearPresence.mutate(a),
+    saveNotice: (a) => saveNotice.mutate(a),
+    deleteNotice: (id) => deleteNotice.mutate(id),
     saveSupply: (a) => saveSupply.mutate(a),
     deleteSupply: (id) => deleteSupply.mutate(id),
     saveDiplomacy: (a) => saveDiplomacy.mutate(a),
@@ -692,6 +698,8 @@ interface Ctx {
   deleteBattle: (id: number) => void;
   setPresence: (a: Parameters<typeof api.setPresence>[0]) => void;
   clearPresence: (a: Parameters<typeof api.clearPresence>[0]) => void;
+  saveNotice: (a: Parameters<typeof api.saveNotice>[0]) => void;
+  deleteNotice: (id: number) => void;
   saveSupply: (a: Parameters<typeof api.saveSupply>[0]) => void;
   deleteSupply: (id: number) => void;
   saveDiplomacy: (a: Parameters<typeof api.saveDiplomacy>[0]) => void;
@@ -726,6 +734,230 @@ function presenceCounts(data: State, battleId: number) {
     ausente: rows.filter((p) => p.status === "ausente").length,
     semResposta: Math.max(0, active.length - rows.length),
   };
+}
+
+// ---------- Avisos da equipe (blog na Home/Hoje) ----------
+// Público lê só publicados (view gw_public_notices); Guerra cria,
+// edita, fixa, despublica e exclui. Corpo é HTML formatado, sempre
+// sanitizado por lista branca antes de mostrar/salvar.
+function sanitizeNoticeHtml(html: string): string {
+  const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","H2","H3","UL","OL","LI","BLOCKQUOTE","A","IMG","DIV","SPAN"]);
+  const doc = new DOMParser().parseFromString(html || "", "text/html");
+  const walk = (node: Node) => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        const el = child as HTMLElement;
+        if (!allowed.has(el.tagName)) {
+          el.replaceWith(...[...el.childNodes]);
+          continue;
+        }
+        for (const attr of [...el.attributes]) {
+          const keep =
+            (el.tagName === "A" && attr.name === "href" && /^https?:\/\//i.test(attr.value)) ||
+            (el.tagName === "IMG" && attr.name === "src" && /^(data:image\/|https?:\/\/)/i.test(attr.value)) ||
+            (el.tagName === "IMG" && attr.name === "alt");
+          if (!keep) el.removeAttribute(attr.name);
+        }
+        if (el.tagName === "A") { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener noreferrer"); }
+        if (el.tagName === "IMG") { el.setAttribute("loading", "lazy"); el.className = "my-2 max-h-[420px] w-full rounded-xl object-cover"; }
+        walk(el);
+      } else if (child.nodeType !== Node.TEXT_NODE) {
+        child.remove();
+      }
+    }
+  };
+  walk(doc.body);
+  return doc.body.innerHTML.trim();
+}
+
+async function noticeImageDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Escolhe um arquivo de imagem.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const g = canvas.getContext("2d");
+  if (!g) throw new Error("Não deu para preparar a imagem.");
+  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.82);
+}
+
+function Avisos({ ctx }: { ctx: Ctx }) {
+  const [editing, setEditing] = useState<Notice | null | "novo">(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const notices = ctx.data.notices;
+  return (
+    <Panel
+      title="Avisos da equipe"
+      action={ctx.isGuerra && editing === null ? (
+        <Btn variant="chip" onClick={() => setEditing("novo")}><Plus size={15} /> Novo aviso</Btn>
+      ) : undefined}
+    >
+      {editing !== null && ctx.isGuerra && (
+        <AvisoForm
+          key={editing === "novo" ? "novo" : editing.id}
+          ctx={ctx}
+          initial={editing === "novo" ? null : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {notices.length === 0 ? (
+        <p className="text-sm text-[var(--dim)]">
+          {ctx.isGuerra
+            ? "Nenhum aviso ainda. Publica o primeiro aviso importante para a equipe ver aqui na Home."
+            : "Nenhum aviso da equipe por enquanto."}
+        </p>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {notices.map((n) => {
+            const body = sanitizeNoticeHtml(n.bodyHtml);
+            const plain = body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+            const isLong = plain.length > 520;
+            const open = expanded === n.id;
+            return (
+              <article key={n.id} className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+                {n.imageData && <img src={n.imageData} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />}
+                <div className="p-4">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--dim)]">
+                    {n.pinned === 1 && <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 font-bold text-[var(--on-accent)]"><Pin size={12} /> Fixado</span>}
+                    {ctx.isGuerra && n.published !== 1 && <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 font-bold text-[var(--danger)]">Rascunho</span>}
+                    <span>{n.createdAt ? fmtDateTime(n.createdAt) : ""}{n.authorName ? ` · ${n.authorName}` : ""}</span>
+                  </div>
+                  <h3 className="font-display text-xl font-bold leading-snug">{n.title}</h3>
+                  <div
+                    className={`notice-body mt-2 text-sm leading-relaxed ${isLong && !open ? "line-clamp-[8]" : ""}`}
+                    dangerouslySetInnerHTML={{ __html: body }}
+                  />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {isLong && <Btn variant="chip" onClick={() => setExpanded(open ? null : n.id)}>{open ? "Ler menos" : "Ler mais"}</Btn>}
+                    {ctx.isGuerra && (
+                      <>
+                        <Btn variant="chip" onClick={() => setEditing(n)}><Pencil size={14} /> Editar</Btn>
+                        <Btn variant="chip" onClick={() => { if (confirm(`Excluir o aviso “${n.title}”?`)) ctx.deleteNotice(n.id); }}>
+                          <Trash2 size={14} /> Excluir
+                        </Btn>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null; onClose: () => void }) {
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [imageData, setImageData] = useState(initial?.imageData ?? "");
+  const [pinned, setPinned] = useState(initial?.pinned === 1);
+  const [published, setPublished] = useState(initial ? initial.published === 1 : true);
+  const editorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (editorRef.current) editorRef.current.innerHTML = sanitizeNoticeHtml(initial?.bodyHtml ?? "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const exec = (cmd: string, value?: string) => {
+    editorRef.current?.focus();
+    document.execCommand(cmd, false, value);
+  };
+  const pickImage = async (file: File | undefined, inline: boolean) => {
+    if (!file) return;
+    try {
+      const url = await noticeImageDataUrl(file);
+      if (inline) exec("insertImage", url);
+      else setImageData(url);
+    } catch (e) {
+      ctx.notify(e instanceof Error ? e.message : "Não deu para usar essa imagem.");
+    }
+  };
+  const tools: Array<{ label: string; icon: ReactNode; run: () => void }> = [
+    { label: "Negrito", icon: <Bold size={15} />, run: () => exec("bold") },
+    { label: "Itálico", icon: <Italic size={15} />, run: () => exec("italic") },
+    { label: "Sublinhado", icon: <Underline size={15} />, run: () => exec("underline") },
+    { label: "Título", icon: <Heading2 size={15} />, run: () => exec("formatBlock", "h2") },
+    { label: "Parágrafo", icon: <Pilcrow size={15} />, run: () => exec("formatBlock", "p") },
+    { label: "Lista", icon: <List size={15} />, run: () => exec("insertUnorderedList") },
+    { label: "Lista numerada", icon: <ListOrdered size={15} />, run: () => exec("insertOrderedList") },
+    { label: "Citação", icon: <Quote size={15} />, run: () => exec("formatBlock", "blockquote") },
+    { label: "Link", icon: <Link2 size={15} />, run: () => { const u = prompt("Endereço do link (https://…)"); if (u) exec("createLink", u); } },
+    { label: "Limpar formatação", icon: <Eraser size={15} />, run: () => exec("removeFormat") },
+  ];
+  return (
+    <form
+      className="mb-4 space-y-3 rounded-2xl border border-[var(--accent)] bg-[var(--surface2)] p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const bodyHtml = sanitizeNoticeHtml(editorRef.current?.innerHTML ?? "");
+        if (!title.trim()) { ctx.notify("Dá um título ao aviso."); return; }
+        if (!bodyHtml.replace(/<[^>]+>/g, "").trim() && !bodyHtml.includes("<img")) { ctx.notify("Escreve o texto do aviso."); return; }
+        ctx.saveNotice({
+          ...(initial ? { id: initial.id } : {}),
+          title: title.trim(), bodyHtml, imageData,
+          authorName: initial?.authorName || ctx.data.access.name || "Equipe",
+          pinned: pinned ? 1 : 0, published: published ? 1 : 0,
+        });
+        onClose();
+      }}
+    >
+      <Field label="Título do aviso">
+        <input {...FIELDS.notice.title} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140}
+          placeholder="Ex.: Mudança no horário da guerra" className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2" />
+      </Field>
+      <div>
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Imagem de capa (opcional)</span>
+        {imageData ? (
+          <div className="space-y-2">
+            <img src={imageData} alt="Prévia da capa do aviso" className="aspect-[16/9] w-full rounded-xl object-cover sm:max-w-md" />
+            <Btn variant="chip" onClick={() => setImageData("")}><Trash2 size={14} /> Tirar capa</Btn>
+          </div>
+        ) : (
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-medium">
+            <ImagePlus size={16} /> Escolher imagem
+            <input type="file" accept="image/*" className="sr-only" onChange={(e) => void pickImage(e.target.files?.[0], false)} />
+          </label>
+        )}
+      </div>
+      <div>
+        <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Texto do aviso</span>
+        <div className="flex flex-wrap gap-1 rounded-t-lg border border-b-0 border-[var(--border)] bg-[var(--surface)] p-1.5" role="toolbar" aria-label="Formatação do aviso">
+          {tools.map((t) => (
+            <button key={t.label} type="button" title={t.label} aria-label={t.label} onMouseDown={(e) => e.preventDefault()} onClick={t.run}
+              className="inline-flex !min-h-9 items-center justify-center rounded-md px-2 text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]">
+              {t.icon}
+            </button>
+          ))}
+          <label title="Inserir imagem no texto" aria-label="Inserir imagem no texto"
+            className="inline-flex !min-h-9 cursor-pointer items-center justify-center rounded-md px-2 text-[var(--dim)] hover:bg-[var(--surface2)] hover:text-[var(--text)]">
+            <ImagePlus size={15} />
+            <input type="file" accept="image/*" className="sr-only" onChange={(e) => void pickImage(e.target.files?.[0], true)} />
+          </label>
+        </div>
+        <div
+          ref={editorRef}
+          contentEditable
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Texto do aviso"
+          data-placeholder="Escreve o aviso aqui…"
+          className="notice-body min-h-36 rounded-b-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm leading-relaxed outline-none focus:border-[var(--accent)]"
+        />
+      </div>
+      <div className="flex flex-wrap gap-4 text-sm">
+        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} /> Fixar no topo</label>
+        <label className="inline-flex items-center gap-2"><input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Publicado (público vê)</label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Btn type="submit" variant="primary"><Check size={16} /> {initial ? "Salvar aviso" : "Publicar aviso"}</Btn>
+        <Btn onClick={onClose}>Cancelar</Btn>
+      </div>
+    </form>
+  );
 }
 
 function Hoje({ ctx }: { ctx: Ctx }) {
@@ -779,6 +1011,8 @@ function Hoje({ ctx }: { ctx: Ctx }) {
           </div>
         )}
       </section>
+
+      <Avisos ctx={ctx} />
 
       {/* Mapa já aberto na tela Hoje, com a mesma navegação da aba Mapa */}
       <MapaHoje ctx={ctx} />
@@ -862,7 +1096,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                     return (
                       <li key={t.id} className="flex flex-wrap items-center gap-2">
                         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: t.color }} />
-                        <span aria-hidden>{terrainEmoji(item?.icon)}</span><strong>{t.name}</strong>
+                        <span aria-hidden>{terrainEmoji(data.mapItems.find((x) => x.id === t.targetTerritoryId)?.icon)}</span><strong>{t.name}</strong>
                         <span aria-hidden className="text-[var(--dim)]">→</span>
                         <TerritoryTarget data={data} id={t.targetTerritoryId} width={52} />
                         <span className="text-[var(--dim)]">

@@ -98,6 +98,11 @@ export interface MapItem {
   id: number; name: string; faction: string; icon: string;
   x: number; y: number; size: number;
 }
+export interface Notice {
+  id: number; title: string; bodyHtml: string; imageData: string;
+  authorName: string; pinned: number; published: number;
+  createdAt: string; updatedAt: string;
+}
 export interface Faction {
   id: number; slug: string; name: string; god: string; epithet: string;
   color: string; description: string; notes: string; sort: number;
@@ -111,7 +116,7 @@ export interface State {
   members: Member[]; legions: Legion[]; territories: Territory[];
   battles: Battle[]; presence: Presence[]; supplies: Supply[];
   teams: Team[]; teamSlots: TeamSlot[]; diplomacy: Diplomacy[];
-  checklist: ChecklistItem[]; factions: Faction[]; mapItems: MapItem[];
+  checklist: ChecklistItem[]; factions: Faction[]; mapItems: MapItem[]; notices: Notice[];
 }
 
 // ---------- sessão ----------
@@ -272,7 +277,7 @@ function demoState(): State {
     members: [], legions: [],
     territories: [],
     battles: [], presence: [], supplies: [], teams: [], teamSlots: [],
-    diplomacy: [], checklist: [], mapItems: [],
+    diplomacy: [], checklist: [], mapItems: [], notices: [],
     factions: (seedFactions as any[]).map((f, i) => ({
       id: i + 1, slug: f.slug, name: f.name, god: f.god, epithet: "",
       color: f.color, description: "", notes: "", sort: f.sort,
@@ -308,7 +313,7 @@ async function getState(): Promise<State> {
 
   if (!isGuerra) {
     // Público: só as views com lista branca (o resto nem sai do banco).
-    const [settings, members, legions, territories, battles, presence, supplies, teams, factions, mapItems] =
+    const [settings, members, legions, territories, battles, presence, supplies, teams, factions, mapItems, notices] =
       await Promise.all([
         safeRows(rest("gw_public_settings", { query: "select=*" })),
         safeRows(rest("gw_public_members", { query: "select=*&order=name.asc" })),
@@ -320,6 +325,7 @@ async function getState(): Promise<State> {
         safeRows(rest("gw_public_teams", { query: "select=*&order=name.asc" })),
         safeRows(rest("gw_public_factions", { query: "select=*&order=sort.asc" })),
         safeRows(rest("gw_public_map_items", { query: "select=*&order=id.asc" })),
+        safeRows(rest("gw_public_notices", { query: "select=*&order=pinned.desc,created_at.desc" })),
       ]);
     const s = settings?.[0] ?? {};
     return {
@@ -340,10 +346,11 @@ async function getState(): Promise<State> {
       teamSlots: [], diplomacy: [], checklist: [],
       factions: factions.map((r: any) => rowToCamel<Faction>(r, { epithet: "", description: "", notes: "" })),
       mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
+      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
     };
   }
 
-  const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles, mapItems] =
+  const [settings, members, legions, territories, battles, presence, supplies, teams, teamSlots, diplomacy, checklist, factions, profiles, mapItems, notices] =
     await Promise.all([
       safeRows(rest("gw_settings", { query: "id=eq.1&select=*" })),
       safeRows(rest("gw_members", { query: "select=*&order=name.asc" })),
@@ -359,6 +366,7 @@ async function getState(): Promise<State> {
       safeRows(rest("gw_factions", { query: "select=*&order=sort.asc,name.asc" })),
       safeRows(rest("profiles", { query: "select=*&order=created_at.asc" })),
       safeRows(rest("gw_map_items", { query: "select=*&order=id.asc" })),
+      safeRows(rest("gw_notices", { query: "select=*&order=pinned.desc,created_at.desc" })),
     ]);
   const s = settings?.[0] ?? {};
   return {
@@ -390,6 +398,7 @@ async function getState(): Promise<State> {
     checklist: checklist.map((r: any) => rowToCamel<ChecklistItem>(r, {})),
     factions: factions.map((r: any) => rowToCamel<Faction>(r, {})),
     mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
+    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
   };
 }
 
@@ -458,6 +467,9 @@ export const api = {
     return { ok: true as const };
   },
 
+  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; authorName: string; pinned: number; published: number }) =>
+    saveRow("gw_notices", a),
+  deleteNotice: (a: { id: number }) => deleteRow("gw_notices", a.id),
   saveSupply: (a: { id?: number; name: string; quantity: number; needed: number; responsible: string; status: Supply["status"]; destinationTerritoryId: number | null; destination: string; notes: string }) =>
     saveRow("gw_supplies", a),
   deleteSupply: (a: { id: number }) => deleteRow("gw_supplies", a.id),
