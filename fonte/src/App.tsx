@@ -955,53 +955,150 @@ async function magnetImageDataUrl(file: File): Promise<string> {
 function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<HTMLDivElement | null> }) {
   const canEdit = ctx.isMapAdmin;
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [draft, setDraft] = useState<NoticeMagnet | null>(null);
-  const gesture = useRef<{ mode: "move" | "resize"; startX: number; startY: number; orig: NoticeMagnet } | null>(null);
-  const magnets = ctx.data.noticeMagnets.map((m) => (draft && draft.id === m.id ? draft : m));
+  // Valor local otimista: fica valendo até o servidor devolver o mesmo
+  // valor. Sem isso, ao soltar o imã ele voltava pra posição antiga
+  // até a mutação + refetch terminarem (o "delay" que o Kam sentia).
+  const [overrides, setOverrides] = useState<Record<number, Partial<NoticeMagnet>>>({});
+  const els = useRef(new Map<number, HTMLDivElement>());
+  const sizeLabel = useRef<HTMLSpanElement | null>(null);
+  const gesture = useRef<{
+    mode: "move" | "resize"; pointerId: number;
+    startX: number; startY: number; orig: NoticeMagnet;
+    boardW: number; boardH: number;
+    cur: { x: number; y: number; size: number };
+    raf: number; lastX: number; lastY: number;
+  } | null>(null);
+  const slider = useRef<{ orig: NoticeMagnet; size: number } | null>(null);
+
+  const magnets = ctx.data.noticeMagnets.map((m) => (overrides[m.id] ? { ...m, ...overrides[m.id] } : m));
   const selected = magnets.find((m) => m.id === selectedId) ?? null;
 
+  // Limpa o override quando o servidor confirma o mesmo valor.
+  useEffect(() => {
+    setOverrides((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const m of ctx.data.noticeMagnets) {
+        const o = prev[m.id];
+        if (o && Math.abs((o.x ?? m.x) - m.x) < 0.05 && Math.abs((o.y ?? m.y) - m.y) < 0.05
+          && (o.size ?? m.size) === m.size && (o.rotation ?? m.rotation) === m.rotation) {
+          delete next[m.id]; changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [ctx.data.noticeMagnets]);
+
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  const begin = (e: React.PointerEvent, m: NoticeMagnet, mode: "move" | "resize") => {
-    if (!canEdit) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setSelectedId(m.id);
-    gesture.current = { mode, startX: e.clientX, startY: e.clientY, orig: m };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const move = (e: React.PointerEvent) => {
-    const g = gesture.current;
-    const board = boardRef.current;
-    if (!g || !board) return;
-    const rect = board.getBoundingClientRect();
-    if (g.mode === "move") {
-      setDraft({
-        ...g.orig,
-        x: clamp(g.orig.x + ((e.clientX - g.startX) / rect.width) * 100, 0, 100),
-        y: clamp(g.orig.y + ((e.clientY - g.startY) / rect.height) * 100, 0, 100),
-      });
-    } else {
-      setDraft({ ...g.orig, size: clamp(Math.round(g.orig.size + (e.clientX - g.startX)), 32, 360) });
-    }
-  };
-  const end = () => {
-    if (gesture.current && draft) {
-      ctx.saveNoticeMagnet({
-        id: draft.id, imageData: draft.imageData,
-        x: Math.round(draft.x * 10) / 10, y: Math.round(draft.y * 10) / 10,
-        size: draft.size, rotation: draft.rotation,
-      });
-    }
-    gesture.current = null;
-    setDraft(null);
-  };
-  const patchSelected = (patch: Partial<NoticeMagnet>) => {
-    if (!selected) return;
-    const next = { ...selected, ...patch };
+  const baseTransform = (m: NoticeMagnet) => `translate(-50%, -50%) rotate(${m.rotation}deg)`;
+
+  const commit = (m: NoticeMagnet) => {
+    const next = { ...m, x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10 };
+    setOverrides((prev) => ({ ...prev, [next.id]: { x: next.x, y: next.y, size: next.size, rotation: next.rotation } }));
     ctx.saveNoticeMagnet({
       id: next.id, imageData: next.imageData, x: next.x, y: next.y,
       size: next.size, rotation: next.rotation,
     });
+  };
+
+  // Arrastar/redimensionar 1:1: nenhum setState por pointermove (era
+  // rerender da camada inteira a cada movimento). O gesto escreve
+  // direto no DOM via transform (compositor, sem layout), coalescido
+  // por requestAnimationFrame; salva uma vez só, ao soltar.
+  const applyGesture = () => {
+    const g = gesture.current;
+    if (!g) return;
+    g.raf = 0;
+    const el = els.current.get(g.orig.id);
+    if (!el) return;
+    const dx = g.lastX - g.startX;
+    const dy = g.lastY - g.startY;
+    if (g.mode === "move") {
+      g.cur.x = clamp(g.orig.x + (dx / g.boardW) * 100, 0, 100);
+      g.cur.y = clamp(g.orig.y + (dy / g.boardH) * 100, 0, 100);
+      const px = ((g.cur.x - g.orig.x) / 100) * g.boardW;
+      const py = ((g.cur.y - g.orig.y) / 100) * g.boardH;
+      el.style.transform = `translate(-50%, -50%) translate(${px}px, ${py}px) rotate(${g.orig.rotation}deg)`;
+    } else {
+      g.cur.size = clamp(Math.round(g.orig.size + dx), 32, 360);
+      el.style.transform = `${baseTransform(g.orig)} scale(${g.cur.size / g.orig.size})`;
+      if (sizeLabel.current) sizeLabel.current.textContent = `${g.cur.size}px`;
+    }
+  };
+  const begin = (e: React.PointerEvent, m: NoticeMagnet, mode: "move" | "resize") => {
+    if (!canEdit || gesture.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedId(m.id);
+    const rect = boardRef.current?.getBoundingClientRect();
+    gesture.current = {
+      mode, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, orig: m,
+      boardW: rect?.width || 1, boardH: rect?.height || 1,
+      cur: { x: m.x, y: m.y, size: m.size }, raf: 0, lastX: e.clientX, lastY: e.clientY,
+    };
+    const el = els.current.get(m.id);
+    if (el) {
+      el.style.willChange = "transform";
+      const img = el.querySelector("img");
+      if (img) (img as HTMLImageElement).style.filter = "none";
+    }
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const move = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    if (!g || e.pointerId !== g.pointerId) return;
+    g.lastX = e.clientX; g.lastY = e.clientY;
+    if (!g.raf) g.raf = requestAnimationFrame(applyGesture);
+  };
+  const end = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    if (!g || e.pointerId !== g.pointerId) return;
+    if (g.raf) cancelAnimationFrame(g.raf);
+    g.lastX = e.clientX; g.lastY = e.clientY;
+    applyGesture();
+    gesture.current = null;
+    const final: NoticeMagnet = { ...g.orig, x: g.cur.x, y: g.cur.y, size: g.cur.size };
+    const el = els.current.get(g.orig.id);
+    if (el) {
+      // Assenta o DOM no valor final antes do rerender do override,
+      // pra não piscar nem dobrar o deslocamento do gesto.
+      el.style.left = `${final.x}%`;
+      el.style.top = `${final.y}%`;
+      el.style.width = `${final.size}px`;
+      el.style.transform = baseTransform(final);
+      el.style.willChange = "";
+      const img = el.querySelector("img");
+      if (img) (img as HTMLImageElement).style.filter = "";
+    }
+    if (final.x !== g.orig.x || final.y !== g.orig.y || final.size !== g.orig.size) commit(final);
+  };
+  const patchSelected = (patch: Partial<NoticeMagnet>) => {
+    if (!selected) return;
+    commit({ ...selected, ...patch });
+  };
+  // Slider de tamanho: DOM direto durante o arraste, salva ao soltar.
+  const sliderInput = (value: number) => {
+    if (!selected) return;
+    if (!slider.current) slider.current = { orig: selected, size: selected.size };
+    slider.current.size = value;
+    const el = els.current.get(selected.id);
+    if (el) {
+      el.style.willChange = "transform";
+      el.style.transform = `${baseTransform(slider.current.orig)} scale(${value / slider.current.orig.size})`;
+    }
+    if (sizeLabel.current) sizeLabel.current.textContent = `${value}px`;
+  };
+  const sliderCommit = () => {
+    const s = slider.current;
+    slider.current = null;
+    if (!s) return;
+    const el = els.current.get(s.orig.id);
+    if (el) {
+      el.style.width = `${s.size}px`;
+      el.style.transform = baseTransform(s.orig);
+      el.style.willChange = "";
+    }
+    if (s.size !== s.orig.size) commit({ ...s.orig, size: s.size });
   };
 
   return (
@@ -1010,10 +1107,11 @@ function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<
         {magnets.map((m) => (
           <div
             key={m.id}
+            ref={(el) => { if (el) els.current.set(m.id, el); else els.current.delete(m.id); }}
             className={`absolute ${canEdit ? "pointer-events-auto cursor-grab touch-none active:cursor-grabbing" : ""} ${selectedId === m.id && canEdit ? "outline-2 outline-dashed outline-[#8a5a2b] outline-offset-2" : ""}`}
             style={{
               left: `${m.x}%`, top: `${m.y}%`, width: m.size,
-              transform: `translate(-50%, -50%) rotate(${m.rotation}deg)`,
+              transform: baseTransform(m),
             }}
             onPointerDown={canEdit ? (e) => begin(e, m, "move") : undefined}
             onPointerMove={canEdit ? move : undefined}
@@ -1042,11 +1140,13 @@ function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<
           <span className="font-bold">Imã</span>
           <Btn variant="chip" ariaLabel="Diminuir imã" onClick={() => patchSelected({ size: clamp(selected.size - 16, 32, 360) })}>−</Btn>
           <input type="range" min={32} max={360} value={selected.size} aria-label="Tamanho do imã"
-            onChange={(e) => setDraft({ ...selected, size: Number(e.target.value) })}
-            onPointerUp={() => { if (draft) patchSelected({ size: draft.size }); setDraft(null); }}
+            onInput={(e) => sliderInput(Number((e.target as HTMLInputElement).value))}
+            onPointerUp={sliderCommit}
+            onKeyUp={sliderCommit}
+            onBlur={sliderCommit}
             className="w-28" />
           <Btn variant="chip" ariaLabel="Aumentar imã" onClick={() => patchSelected({ size: clamp(selected.size + 16, 32, 360) })}>+</Btn>
-          <span className="text-xs font-semibold">{selected.size}px</span>
+          <span ref={sizeLabel} className="text-xs font-semibold">{selected.size}px</span>
           <Btn variant="chip" onClick={() => patchSelected({ rotation: selected.rotation - 5 })}>⟲ Girar</Btn>
           <Btn variant="chip" onClick={() => patchSelected({ rotation: selected.rotation + 5 })}>⟳ Girar</Btn>
           <Btn variant="chip" onClick={() => { if (confirm("Remover esse imã do mural?")) { ctx.deleteNoticeMagnet(selected.id); setSelectedId(null); } }}>
