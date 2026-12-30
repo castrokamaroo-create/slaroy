@@ -1088,13 +1088,21 @@ function Avisos({ ctx }: { ctx: Ctx }) {
   };
   const notices = ctx.data.notices;
   const visible = showOlder ? notices : notices.slice(0, 6);
-  const selected = visible.find((n) => n.id === selectedId) ?? visible[0] ?? null;
+  const selected = notices.find((n) => n.id === selectedId) ?? null;
   const guideHtml = sanitizeNoticeHtml(ctx.data.settings.noticesGuideHtml || DEFAULT_NOTICES_GUIDE);
   const guideDisplayHtml = renderDiscordTimestamps(guideHtml, ctx.now);
   useEffect(() => {
     if (editingGuide && guideRef.current) guideRef.current.innerHTML = guideHtml;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingGuide]);
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSelectedId(null); };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prevOverflow; };
+  }, [selected]);
   const saveGuide = () => {
     const s = ctx.data.settings;
     ctx.saveSettings({
@@ -1165,32 +1173,6 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                 </Btn>
               </div>
             )}
-            {selected ? (
-              <article className="notice-paper mt-4 p-4">
-                {selected.imageData && <img src={selected.imageData} alt="" loading="lazy" className="mb-3 aspect-[16/9] w-full rounded-xl object-cover" />}
-                <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-[#7a5c33]">
-                  <span className="font-bold">{noticeIconMeta(selected.icon).category}</span>
-                  {selected.pinned === 1 && <span className="inline-flex items-center gap-1 rounded-full bg-[#8a5a2b] px-2 py-0.5 font-bold text-white"><Pin size={12} /> Fixado</span>}
-                  {ctx.isGuerra && selected.published !== 1 && <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 font-bold text-[var(--danger)]">Rascunho</span>}
-                  <span>{selected.createdAt ? fmtDateTime(selected.createdAt) : ""}{selected.authorName ? ` · ${selected.authorName}` : ""}</span>
-                </div>
-                <h3 className="font-display text-2xl font-bold leading-snug text-[#4a3517]">{renderDiscordTimestampsText(selected.title, ctx.now)}</h3>
-                <div className="notice-body mt-2 text-sm leading-relaxed text-[#4a3517]"
-                  dangerouslySetInnerHTML={{ __html: noticeHtmlForDisplay(selected.bodyHtml, ctx.now) }} />
-                {ctx.isGuerra && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Btn variant="chip" onClick={() => setEditing(selected)}><Pencil size={14} /> Editar</Btn>
-                    <Btn variant="chip" onClick={() => { if (confirm(`Excluir o aviso “${selected.title}”?`)) ctx.deleteNotice(selected.id); }}>
-                      <Trash2 size={14} /> Excluir
-                    </Btn>
-                  </div>
-                )}
-              </article>
-            ) : (
-              <p className="notice-paper mt-4 p-4 text-sm text-[#6d5433]">
-                {ctx.isGuerra ? "Nenhum aviso ainda. Publica o primeiro cartaz do mural." : "Nenhum aviso da equipe por enquanto."}
-              </p>
-            )}
           </div>
           <aside className="notice-paper relative h-fit p-4">
             <h3 className="notice-guide-title">Guia do mural</h3>
@@ -1220,6 +1202,45 @@ function Avisos({ ctx }: { ctx: Ctx }) {
         </div>
         <NoticeMagnets ctx={ctx} boardRef={boardRef} />
       </div>
+      {selected && (
+        <div className="notice-modal-backdrop" role="presentation" onClick={() => setSelectedId(null)}>
+          <div className="notice-modal-wrap" role="dialog" aria-modal="true" aria-label={selected.title}
+            onClick={(e) => e.stopPropagation()}>
+            <div className="notice-modal-board" aria-hidden="true" />
+            <article className="notice-modal-paper">
+              <span className="notice-modal-clip" aria-hidden="true" />
+              <button type="button" className="notice-modal-close" aria-label="Fechar aviso"
+                onClick={() => setSelectedId(null)}><X size={20} /></button>
+              <div className="notice-modal-scroll">
+                <div className="flex justify-center pt-1">
+                  <span className="notice-blob notice-modal-blob"><NoticeIconArt icon={selected.icon} size={76} /></span>
+                </div>
+                <p className="mt-2 text-center text-xs font-bold text-[#7a5c33]">📍 {noticeIconMeta(selected.icon).category}</p>
+                <h3 className="notice-modal-title">{renderDiscordTimestampsText(selected.title, ctx.now)}</h3>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-center text-xs text-[#7a5c33]">
+                  {selected.pinned === 1 && <span className="inline-flex items-center gap-1 rounded-full bg-[#8a5a2b] px-2 py-0.5 font-bold text-white"><Pin size={12} /> Fixado</span>}
+                  {ctx.isGuerra && selected.published !== 1 && <span className="rounded-full border border-[var(--danger)] px-2 py-0.5 font-bold text-[var(--danger)]">Rascunho</span>}
+                  <span>{selected.createdAt ? fmtDateTime(selected.createdAt) : ""}{selected.authorName ? ` · ${selected.authorName}` : ""}</span>
+                </div>
+                {selected.imageData && <img src={selected.imageData} alt="" loading="lazy" className="notice-modal-cover" />}
+                <div className="notice-body notice-modal-body"
+                  dangerouslySetInnerHTML={{ __html: noticeHtmlForDisplay(selected.bodyHtml, ctx.now) }} />
+                {ctx.isGuerra && (
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Btn variant="chip" onClick={() => { setSelectedId(null); setEditing(selected); }}><Pencil size={14} /> Editar</Btn>
+                    <Btn variant="chip" onClick={() => { if (confirm(`Excluir o aviso “${selected.title}”?`)) { ctx.deleteNotice(selected.id); setSelectedId(null); } }}>
+                      <Trash2 size={14} /> Excluir
+                    </Btn>
+                  </div>
+                )}
+                <div className="mt-5 text-center">
+                  <button type="button" className="notice-modal-accept" onClick={() => setSelectedId(null)}>Fechar</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      )}
     </Panel>
   );
 }

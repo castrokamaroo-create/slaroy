@@ -218,3 +218,22 @@
 .discord-ts{background:rgba(120,90,40,.18);border-radius:4px;padding:0 4px;font-weight:600;white-space:nowrap}
 .notice-poster-title .discord-ts{white-space:normal}
 .notice-guide-title{text-align:center;font-family:"Saira Condensed","Arial Narrow",system-ui,sans-serif;font-size:20px;font-weight:700;color:#6d4c1e;background:linear-gradient(90deg,transparent,rgba(210,175,110,.55),transparent);padding:4px 0}
+
+/* Pop-up do aviso: cartaz de missão (papel + prancha + clipe) */
+.notice-modal-backdrop{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(35,22,8,.62);backdrop-filter:blur(2px)}
+.notice-modal-wrap{position:relative;width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px)}
+.notice-modal-board{position:absolute;inset:10px -8px -10px 10px;border-radius:14px;background:linear-gradient(160deg,#dca66c,#c98a4b);box-shadow:0 18px 44px rgba(0,0,0,.45)}
+.notice-modal-paper{position:relative;border-radius:10px;background:linear-gradient(170deg,#fffaf0,#f6e7c8);box-shadow:inset 0 0 0 2px #e0c896,inset 0 0 0 7px #fffaf0,inset 0 0 0 8px #e8d3a4;max-height:calc(100dvh - 24px);display:flex}
+.notice-modal-scroll{overflow-y:auto;overscroll-behavior:contain;width:100%;padding:22px clamp(16px,5vw,44px) 26px;scrollbar-gutter:stable}
+.notice-modal-clip{position:absolute;top:-14px;left:34px;width:22px;height:44px;border:5px solid #b08d4f;border-radius:12px;background:transparent;box-shadow:inset 0 0 0 2px rgba(255,248,234,.5);z-index:2}
+.notice-modal-close{position:absolute;top:8px;right:8px;z-index:3;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:999px;background:#3b2c1c;color:#fff;box-shadow:0 3px 8px rgba(0,0,0,.35);cursor:pointer}
+.notice-modal-blob{width:104px;height:104px}
+.notice-modal-title{margin:10px auto 0;max-width:100%;text-align:center;font-family:"Saira Condensed","Arial Narrow",system-ui,sans-serif;font-size:clamp(22px,5vw,30px);font-weight:700;line-height:1.15;color:#6d4c1e;background:linear-gradient(90deg,transparent,rgba(210,175,110,.6) 18%,rgba(210,175,110,.6) 82%,transparent);padding:5px 14px;overflow-wrap:anywhere}
+.notice-modal-cover{display:block;width:100%;max-height:min(42dvh,360px);object-fit:cover;border-radius:12px;margin:16px 0 4px}
+.notice-modal-body{margin-top:14px;font-size:15px;line-height:1.65;color:#4a3517;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.notice-modal-body img{max-width:100%;height:auto;border-radius:10px}
+.notice-modal-body pre,.notice-modal-body code{white-space:pre-wrap;overflow-wrap:anywhere}
+.notice-modal-body table{display:block;max-width:100%;overflow-x:auto}
+.notice-modal-body .discord-ts{white-space:normal}
+.notice-modal-accept{min-width:min(240px,80%);padding:11px 34px;border-radius:999px;background:linear-gradient(180deg,#ffb04d,#f28c28);color:#fff;font-weight:800;font-size:17px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.65),0 4px 12px rgba(160,90,20,.4);cursor:pointer}
+@media (max-width:640px){.notice-modal-backdrop{padding:8px}.notice-modal-wrap{width:calc(100vw - 16px)}.notice-modal-board{inset:8px -4px -8px 6px}.notice-modal-scroll{padding:18px 16px 22px}.notice-modal-blob{width:88px;height:88px}}
