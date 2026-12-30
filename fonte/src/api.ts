@@ -67,7 +67,7 @@ export interface Battle {
   targetId: number | null; secondaryTargetId: number | null;
   meetingPoint: string; strategy: string; planB: string;
   status: "planejada" | "andamento" | "concluida" | "cancelada";
-  result: string; lessons: string;
+  result: string; lessons: string; notifyLeadMinutes: number;
 }
 export interface Presence {
   id: number; battleId: number; memberId: number;
@@ -104,7 +104,7 @@ export interface NoticeMagnet {
 }
 export interface Notice {
   id: number; title: string; bodyHtml: string; imageData: string;
-  icon: string; eventAt: string | null;
+  icon: string; eventAt: string | null; notifyLeadMinutes: number;
   authorName: string; pinned: number; published: number;
   createdAt: string; updatedAt: string;
 }
@@ -345,14 +345,14 @@ async function getState(): Promise<State> {
       members: members.map((r: any) => rowToCamel<Member>(r, { pact: "", role: "", availability: "", notes: "" })),
       legions: legions.map((r: any) => rowToCamel<Legion>(r, { commander: "", notes: "" })),
       territories: territories.map((r: any) => rowToCamel<Territory>(r, { priority: 0, defender: "", notes: "", imageData: "", imageSize: 96 })),
-      battles: battles.map((r: any) => rowToCamel<Battle>(r, { strategy: "", planB: "", result: "", lessons: "" })),
+      battles: battles.map((r: any) => rowToCamel<Battle>(r, { strategy: "", planB: "", result: "", lessons: "", notifyLeadMinutes: 15 })),
       presence: presence.map((r: any) => rowToCamel<Presence>(r, { functionName: "" })),
       supplies: supplies.map((r: any) => rowToCamel<Supply>(r, { notes: "" })),
       teams: teams.map((r: any) => rowToCamel<Team>(r, { notes: "" })),
       teamSlots: [], diplomacy: [], checklist: [],
       factions: factions.map((r: any) => rowToCamel<Faction>(r, { epithet: "", description: "", notes: "" })),
       mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
-      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", eventAt: null, authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+      notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", eventAt: null, notifyLeadMinutes: 15, authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
       noticeMagnets: (noticeMagnets ?? []).map((r: any) => rowToCamel<NoticeMagnet>(r, { imageData: "", x: 50, y: 50, size: 120, rotation: 0 })),
     };
   }
@@ -397,7 +397,7 @@ async function getState(): Promise<State> {
     members: members.map((r: any) => rowToCamel<Member>(r, {})),
     legions: legions.map((r: any) => rowToCamel<Legion>(r, {})),
     territories: territories.map((r: any) => rowToCamel<Territory>(r, { imageData: "", imageSize: 96 })),
-    battles: battles.map((r: any) => rowToCamel<Battle>(r, {})),
+    battles: battles.map((r: any) => rowToCamel<Battle>(r, { notifyLeadMinutes: 15 })),
     presence: presence.map((r: any) => rowToCamel<Presence>(r, {})),
     supplies: supplies.map((r: any) => rowToCamel<Supply>(r, {})),
     teams: teams.map((r: any) => rowToCamel<Team>(r, {})),
@@ -406,7 +406,7 @@ async function getState(): Promise<State> {
     checklist: checklist.map((r: any) => rowToCamel<ChecklistItem>(r, {})),
     factions: factions.map((r: any) => rowToCamel<Faction>(r, {})),
     mapItems: (mapItems ?? []).map((r: any) => rowToCamel<MapItem>(r, { name: "", faction: "", icon: "territorio", size: 56 })),
-    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", eventAt: null, authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
+    notices: (notices ?? []).map((r: any) => rowToCamel<Notice>(r, { bodyHtml: "", imageData: "", icon: "corneta", eventAt: null, notifyLeadMinutes: 15, authorName: "", pinned: 0, published: 1, createdAt: "", updatedAt: "" })),
     noticeMagnets: (noticeMagnets ?? []).map((r: any) => rowToCamel<NoticeMagnet>(r, { imageData: "", x: 50, y: 50, size: 120, rotation: 0 })),
   };
 }
@@ -449,7 +449,7 @@ export const api = {
   saveMapItem: (a: { id?: number; name: string; faction: string; icon: string; x: number; y: number; size: number }) =>
     saveRow("gw_map_items", a),
   deleteMapItem: (a: { id: number }) => deleteRow("gw_map_items", a.id),
-  saveBattle: (a: { id?: number; title: string; startsAt: string; endsAt: string; targetId: number | null; secondaryTargetId: number | null; meetingPoint: string; strategy: string; planB: string; status: Battle["status"]; result: string; lessons: string }) =>
+  saveBattle: (a: { id?: number; title: string; startsAt: string; endsAt: string; targetId: number | null; secondaryTargetId: number | null; meetingPoint: string; strategy: string; planB: string; status: Battle["status"]; result: string; lessons: string; notifyLeadMinutes: number }) =>
     saveRow("gw_battles", a),
   deleteBattle: (a: { id: number }) => deleteRow("gw_battles", a.id),
 
@@ -476,7 +476,7 @@ export const api = {
     return { ok: true as const };
   },
 
-  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; icon: string; eventAt: string | null; authorName: string; pinned: number; published: number }) =>
+  saveNotice: (a: { id?: number; title: string; bodyHtml: string; imageData: string; icon: string; eventAt: string | null; notifyLeadMinutes: number; authorName: string; pinned: number; published: number }) =>
     saveRow("gw_notices", a),
   deleteNotice: (a: { id: number }) => deleteRow("gw_notices", a.id),
   // Imãs do mural: escrita só do admin (RLS is_map_admin no banco).

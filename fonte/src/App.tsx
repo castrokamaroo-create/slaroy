@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, Bold, CalendarDays, Castle, Check, ClipboardCopy, Crosshair, Crown, Eraser, Flag,
+  AlertTriangle, Bell, BellOff, Bold, CalendarDays, Castle, Check, ChevronLeft, ChevronRight, ClipboardCopy, Crosshair, Crown, Eraser, Flag,
   Heading2, ImagePlus, Italic, Link2, List, ListOrdered, Pilcrow, Pin, Quote, Underline,
   Handshake, History, Map as MapIcon, MonitorSmartphone, Moon, Package, Pencil, Plus, ScrollText, Sun,
   Maximize, Settings as SettingsIcon, Shield, Swords, Trash2, Users, UsersRound, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { api, currentUserId, SUPABASE_CONFIGURED, type ApiResponse } from "./api";
+import {
+  collectReminders, disableNotifications, enableNotifications,
+  notificationsEnabled, notificationsSupported, registerServiceWorker, scheduleReminders,
+} from "./notifications";
 import { factionImages } from "./factionImages";
 
 // Versão GitHub Pages + Supabase: sem os atributos gerados do Space,
@@ -231,12 +235,12 @@ function FactionBanner({ faction, height = 30 }: { faction: Faction; height?: nu
 function TerritoryTarget({ data, id, width = 56 }: { data: State; id: number | null; width?: number }) {
   const t = id ? data.territories.find((x) => x.id === id) : undefined;
   const item = id ? data.mapItems.find((x) => x.id === id) : undefined;
-  if (!t && item) return <span className="inline-flex items-center gap-2 align-middle"><span aria-hidden>{terrainEmoji(item.icon)}</span><strong>{item.name}</strong>{item.faction ? <span className="text-[var(--dim)]">{item.faction}</span> : null}</span>;
+  if (!t && item) return <span className="inline-flex min-w-0 items-center gap-2 align-middle"><span aria-hidden className="shrink-0">{terrainEmoji(item.icon)}</span><strong className="min-w-0 break-words">{item.name}</strong>{item.faction ? <span className="text-[var(--dim)]">{item.faction}</span> : null}</span>;
   if (!t) return <span className="text-[var(--dim)]">sem destino definido</span>;
   return (
-    <span className="inline-flex items-center gap-2 align-middle">
+    <span className="inline-flex min-w-0 items-center gap-2 align-middle">
       <span aria-hidden className="flex shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-white shadow-sm" style={{ width: Math.max(28, width * 0.55), height: Math.max(28, width * 0.55), fontSize: Math.max(17, width * 0.34) }}>{terrainEmoji(item?.icon)}</span>
-      <strong>{t.name}</strong>
+      <strong className="min-w-0 break-words">{t.name}</strong>
       {t.level ? <span className="text-[var(--dim)]">Nv. {t.level}</span> : null}
     </span>
   );
@@ -341,10 +345,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function Panel({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <section className="panel-ice rounded-2xl border border-[var(--border)] p-4">
+    <section className="panel-ice min-w-0 rounded-2xl border border-[var(--border)] p-3 sm:p-4">
       {(title || action) && (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="font-display text-lg font-bold uppercase tracking-wider"><span aria-hidden className="mr-1.5 text-[var(--accent)]">◆</span>{title}</h2>}
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 sm:mb-3">
+          {title && <h2 className="font-display min-w-0 text-base font-bold uppercase leading-tight tracking-wide sm:text-lg sm:tracking-wider"><span aria-hidden className="mr-1.5 text-[var(--accent)]">◆</span>{title}</h2>}
           {action}
         </div>
       )}
@@ -502,6 +506,16 @@ export function App() {
     if (data && !isGuerra && tab !== "hoje" && tab !== "general") setTab("hoje");
   }, [data, isGuerra, tab]);
 
+  // Notificações 15/30/60 min antes (mural publicado + batalhas):
+  // agenda enquanto o site/PWA estiver aberto, sem duplicar.
+  const remindersKey = data ? JSON.stringify(collectReminders(data).map((r) => r.key)) : "";
+  useEffect(() => {
+    void registerServiceWorker();
+    if (!data) return;
+    return scheduleReminders(collectReminders(data));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [remindersKey]);
+
   const nextBattle = useMemo(() => {
     if (!data) return null;
     return data.battles.find(
@@ -585,13 +599,13 @@ export function App() {
         <img
           src={logoYggdrasil}
           alt="Ragnarok: Yggdrasil"
-          className="logo-transparente mx-auto block h-32 w-auto max-w-full sm:h-44"
+          className="logo-transparente mx-auto block h-24 w-auto max-w-full sm:h-44"
           draggable={false}
         />
-        <p className="text-[13px] font-semibold uppercase tracking-[0.3em] text-[var(--accent2)]">
+        <p className="text-[11px] font-semibold uppercase leading-snug tracking-[0.18em] text-[var(--accent2)] sm:text-[13px] sm:tracking-[0.3em]">
           Guerra do Território · Central de guerra
         </p>
-        <h1 className="font-display ice-glow text-4xl font-extrabold uppercase tracking-widest text-[var(--text)] sm:text-5xl">
+        <h1 className="font-display ice-glow break-words text-[32px] font-extrabold uppercase leading-none tracking-wide text-[var(--text)] sm:text-5xl sm:tracking-widest">
           {data.settings.guildName}
         </h1>
         {data.settings.kingdom && (() => {
@@ -637,7 +651,7 @@ export function App() {
                 ? `Login do General, ${data.guerraRequests.length} cadastro(s) aguardando aprovação`
                 : undefined}
               onClick={() => setTab(t.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-[13px] font-medium sm:px-3 sm:text-sm ${
                 tab === t.id ? "bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_0_16px_var(--glow)]" : "text-[var(--dim)]"
               }`}
             >
@@ -652,7 +666,7 @@ export function App() {
         </div>
       </nav>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-4">
+      <main className="mx-auto w-full max-w-6xl px-3 pb-20 pt-3 sm:px-4 sm:pb-24 sm:pt-4">
         {notice && (
           <div role="status" className="fixed bottom-4 left-1/2 z-40 flex w-[min(92vw,480px)] -translate-x-1/2 items-center justify-between gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-sm shadow-2xl">
             <span>{notice}</span>
@@ -1108,7 +1122,7 @@ function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<
           <div
             key={m.id}
             ref={(el) => { if (el) els.current.set(m.id, el); else els.current.delete(m.id); }}
-            className={`absolute ${canEdit ? "pointer-events-auto cursor-grab touch-none active:cursor-grabbing" : ""} ${selectedId === m.id && canEdit ? "outline-2 outline-dashed outline-[#8a5a2b] outline-offset-2" : ""}`}
+            className={`notice-magnet absolute ${canEdit ? "pointer-events-auto cursor-grab touch-none active:cursor-grabbing" : ""} ${selectedId === m.id && canEdit ? "outline-2 outline-dashed outline-[#8a5a2b] outline-offset-2" : ""}`}
             style={{
               left: `${m.x}%`, top: `${m.y}%`, width: m.size,
               transform: baseTransform(m),
@@ -1136,7 +1150,7 @@ function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<
         ))}
       </div>
       {canEdit && selected && (
-        <div className="relative z-20 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-[#fff8e8]/95 px-3 py-2 text-sm text-[#4a3517] shadow">
+        <div className="relative z-20 mt-3 flex flex-wrap items-center gap-1.5 rounded-xl bg-[#fff8e8]/95 px-2.5 py-2 text-sm text-[#4a3517] shadow sm:gap-2 sm:px-3">
           <span className="font-bold">Imã</span>
           <Btn variant="chip" ariaLabel="Diminuir imã" onClick={() => patchSelected({ size: clamp(selected.size - 16, 32, 360) })}>−</Btn>
           <input type="range" min={32} max={360} value={selected.size} aria-label="Tamanho do imã"
@@ -1144,7 +1158,7 @@ function NoticeMagnets({ ctx, boardRef }: { ctx: Ctx; boardRef: React.RefObject<
             onPointerUp={sliderCommit}
             onKeyUp={sliderCommit}
             onBlur={sliderCommit}
-            className="w-28" />
+            className="w-24 min-w-0 flex-1 sm:w-28 sm:flex-none" />
           <Btn variant="chip" ariaLabel="Aumentar imã" onClick={() => patchSelected({ size: clamp(selected.size + 16, 32, 360) })}>+</Btn>
           <span ref={sizeLabel} className="text-xs font-semibold">{selected.size}px</span>
           <Btn variant="chip" onClick={() => patchSelected({ rotation: selected.rotation - 5 })}>⟲ Girar</Btn>
@@ -1186,10 +1200,69 @@ function toLocalInputValue(iso: string | null | undefined): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+
+// Só mobile: miniatura otimizada do carrossel. A capa guardada pode
+// ter 1280px, mas aparece com ~300px; gera cópia de no máximo 640px
+// (WebP quando aceito), com cache, só p/ card atual e vizinhos.
+const noticeThumbCache = new Map<string, string>();
+function NoticePosterThumb({ src }: { src: string }) {
+  const [thumb, setThumb] = useState(() => noticeThumbCache.get(src) ?? (src.length < 180_000 ? src : ""));
+  useEffect(() => {
+    const cached = noticeThumbCache.get(src);
+    if (cached) { setThumb(cached); return; }
+    if (src.length < 180_000) { setThumb(src); return; }
+    let cancelled = false;
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 640 / Math.max(1, img.naturalWidth));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const g = canvas.getContext("2d");
+        if (!g) throw new Error("canvas");
+        g.fillStyle = "#f3dfae";
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        g.drawImage(img, 0, 0, canvas.width, canvas.height);
+        let out = canvas.toDataURL("image/webp", 0.78);
+        if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/jpeg", 0.78);
+        noticeThumbCache.set(src, out);
+        if (!cancelled) setThumb(out);
+      } catch { if (!cancelled) setThumb(src); }
+    };
+    img.onerror = () => { if (!cancelled) setThumb(src); };
+    img.src = src;
+    return () => { cancelled = true; };
+  }, [src]);
+  if (!thumb) return <span className="notice-poster-thumb notice-poster-thumb-loading" aria-hidden="true" />;
+  return <img src={thumb} alt="" width={640} height={360} loading="lazy" decoding="async"
+    fetchPriority="low" draggable={false} className="notice-poster-thumb" />;
+}
+
+// Mobile/webapp (<=640px) tem mural próprio; desktop fica como está.
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 640px)");
+    const onChange = () => setIsMobile(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return isMobile;
+}
+
 function Avisos({ ctx }: { ctx: Ctx }) {
   const [editing, setEditing] = useState<Notice | null | "novo">(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showOlder, setShowOlder] = useState(false);
+  const isMobile = useIsMobile();
+  const [carouselIndex, setCarouselIndex] = useState(0);
+  const carouselRef = useRef<HTMLDivElement>(null);
+  const carouselScrollRaf = useRef(0);
+  const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const [editingGuide, setEditingGuide] = useState(false);
   const guideRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -1203,7 +1276,25 @@ function Avisos({ ctx }: { ctx: Ctx }) {
     }
   };
   const notices = ctx.data.notices;
-  const visible = showOlder ? notices : notices.slice(0, 6);
+  // Desktop: como estava (6 + anteriores). Mobile: carrossel, máx. 6.
+  const visible = isMobile ? notices.slice(0, 6) : (showOlder ? notices : notices.slice(0, 6));
+  const activeIndex = Math.min(carouselIndex, Math.max(0, visible.length - 1));
+  const goToCarousel = (index: number) => {
+    const next = Math.min(Math.max(index, 0), Math.max(0, visible.length - 1));
+    setCarouselIndex(next);
+    const track = carouselRef.current;
+    if (track) track.scrollTo({ left: next * track.clientWidth, behavior: "smooth" });
+  };
+  const onCarouselScroll = () => {
+    if (carouselScrollRaf.current) return;
+    carouselScrollRaf.current = requestAnimationFrame(() => {
+      carouselScrollRaf.current = 0;
+      const track = carouselRef.current;
+      if (!track || track.clientWidth === 0) return;
+      const next = Math.min(Math.max(Math.round(track.scrollLeft / track.clientWidth), 0), Math.max(0, visible.length - 1));
+      setCarouselIndex((prev) => (prev === next ? prev : next));
+    });
+  };
   const selected = notices.find((n) => n.id === selectedId) ?? null;
   const guideHtml = sanitizeNoticeHtml(ctx.data.settings.noticesGuideHtml || DEFAULT_NOTICES_GUIDE);
   const guideDisplayHtml = renderDiscordTimestamps(guideHtml, ctx.now);
@@ -1232,9 +1323,9 @@ function Avisos({ ctx }: { ctx: Ctx }) {
   return (
     <Panel
       title="Mural de avisos"
-      action={editing === null && (ctx.isGuerra || ctx.isMapAdmin) ? (
+      action={editing === null && (ctx.isGuerra || (!isMobile && ctx.isMapAdmin)) ? (
         <span className="flex flex-wrap gap-2">
-          {ctx.isMapAdmin && (
+          {!isMobile && ctx.isMapAdmin && (
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-medium">
               <ImagePlus size={15} /> Adicionar imã
               <input type="file" accept="image/*" className="sr-only"
@@ -1253,10 +1344,92 @@ function Avisos({ ctx }: { ctx: Ctx }) {
           onClose={() => setEditing(null)}
         />
       )}
-      <div ref={boardRef} className="notice-board relative rounded-2xl p-3 sm:p-4">
-        <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
+      <div ref={boardRef} className="notice-board relative overflow-hidden rounded-2xl p-2.5 sm:p-4">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[1fr_300px]">
+          {isMobile ? (
+          <div className="notice-carousel-wrap">
+            <div
+              ref={carouselRef}
+              className="notice-carousel"
+              role="region"
+              aria-roledescription="carrossel"
+              aria-label="Cartazes do mural de avisos"
+              tabIndex={0}
+              onScroll={onCarouselScroll}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft") { e.preventDefault(); goToCarousel(activeIndex - 1); }
+                if (e.key === "ArrowRight") { e.preventDefault(); goToCarousel(activeIndex + 1); }
+              }}
+              onPointerDown={(e) => { pointerStart.current = { x: e.clientX, y: e.clientY }; }}
+            >
+              {visible.length === 0 ? (
+                <div className="notice-carousel-slide">
+                  <div className="notice-poster notice-poster-empty -rotate-[0.6deg]" aria-hidden="true">
+                    <span className="notice-blob opacity-40"><NoticeIconArt icon="corneta" size={84} /></span>
+                    <span className="mt-2 block text-[13px] font-semibold text-[#8a7350]">Sem aviso</span>
+                  </div>
+                </div>
+              ) : visible.map((n, idx) => {
+                const meta = noticeIconMeta(n.icon);
+                const active = selected?.id === n.id;
+                const near = Math.abs(idx - activeIndex) <= 1;
+                return (
+                  <div key={n.id} className="notice-carousel-slide" aria-hidden={idx !== activeIndex}>
+                    <button
+                      type="button"
+                      tabIndex={idx === activeIndex ? 0 : -1}
+                      onClick={(e) => {
+                        const start = pointerStart.current;
+                        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) return;
+                        setSelectedId(n.id);
+                      }}
+                      aria-pressed={active}
+                      aria-label={`${idx + 1} de ${visible.length}: ${n.title}`}
+                      className={`notice-poster ${idx % 2 ? "rotate-[0.6deg]" : "-rotate-[0.6deg]"} ${active ? "notice-poster-active" : ""} ${n.published !== 1 ? "opacity-75 saturate-50" : ""}`}
+                    >
+                      <NoticeRelativeTime eventAt={n.eventAt} now={ctx.now} className="notice-poster-relative" />
+                      <span className="notice-blob"><NoticeIconArt icon={n.icon} size={84} /></span>
+                      <span className="mt-1 block text-[11px] font-semibold leading-tight text-[#6d5433]">📍 {meta.category}</span>
+                      <span className="notice-poster-title">{renderDiscordTimestampsText(n.title, ctx.now)}</span>
+                      <span className="mt-2 block text-[12px] font-bold leading-tight text-[#7a5c33]">
+                        {n.published !== 1 ? "Rascunho" : n.pinned === 1 ? "📌 Fixado" : "Em andamento…"}
+                      </span>
+                      {n.imageData && (near
+                        ? <NoticePosterThumb src={n.imageData} />
+                        : <span className="notice-poster-thumb notice-poster-thumb-loading" aria-hidden="true" />)}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            {visible.length > 1 && (
+              <>
+                <button type="button" className="notice-carousel-arrow notice-carousel-arrow-prev"
+                  aria-label="Cartaz anterior" disabled={activeIndex === 0}
+                  onClick={() => goToCarousel(activeIndex - 1)}>
+                  <ChevronLeft size={22} />
+                </button>
+                <button type="button" className="notice-carousel-arrow notice-carousel-arrow-next"
+                  aria-label="Próximo cartaz" disabled={activeIndex >= visible.length - 1}
+                  onClick={() => goToCarousel(activeIndex + 1)}>
+                  <ChevronRight size={22} />
+                </button>
+                <div className="notice-carousel-dots" aria-label={`Cartaz ${activeIndex + 1} de ${visible.length}`}>
+                  {visible.map((n, idx) => (
+                    <button key={n.id} type="button"
+                      className={`notice-carousel-dot ${idx === activeIndex ? "notice-carousel-dot-active" : ""}`}
+                      aria-label={`Ir para o cartaz ${idx + 1}`}
+                      aria-current={idx === activeIndex || undefined}
+                      onClick={() => goToCarousel(idx)} />
+                  ))}
+                </div>
+                <p className="notice-carousel-hint">{activeIndex + 1}/{visible.length} · deslize para ver os outros cartazes</p>
+              </>
+            )}
+          </div>
+          ) : (
           <div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
               {visible.map((n, idx) => {
                 const meta = noticeIconMeta(n.icon);
                 const active = selected?.id === n.id;
@@ -1264,13 +1437,13 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                   <button
                     key={n.id} type="button" onClick={() => setSelectedId(n.id)}
                     aria-pressed={active}
-                    className={`notice-poster ${idx % 2 ? "rotate-[1.1deg]" : "-rotate-[1.1deg]"} ${active ? "notice-poster-active" : ""} ${n.published !== 1 ? "opacity-75 saturate-50" : ""}`}
+                    className={`notice-poster ${idx % 2 ? "rotate-[0.6deg] sm:rotate-[1.1deg]" : "-rotate-[0.6deg] sm:-rotate-[1.1deg]"} ${active ? "notice-poster-active" : ""} ${n.published !== 1 ? "opacity-75 saturate-50" : ""}`}
                   >
                     <NoticeRelativeTime eventAt={n.eventAt} now={ctx.now} className="notice-poster-relative" />
                     <span className="notice-blob"><NoticeIconArt icon={n.icon} size={84} /></span>
-                    <span className="mt-1 block text-[11px] font-semibold text-[#6d5433]">📍 {meta.category}</span>
+                    <span className="mt-0.5 block text-[10px] font-semibold leading-tight text-[#6d5433] sm:mt-1 sm:text-[11px]">📍 {meta.category}</span>
                     <span className="notice-poster-title">{renderDiscordTimestampsText(n.title, ctx.now)}</span>
-                    <span className="mt-2 block text-[12px] font-bold text-[#7a5c33]">
+                    <span className="mt-1.5 block text-[11px] font-bold leading-tight text-[#7a5c33] sm:mt-2 sm:text-[12px]">
                       {n.published !== 1 ? "Rascunho" : n.pinned === 1 ? "📌 Fixado" : "Em andamento…"}
                     </span>
                     {n.imageData && (
@@ -1280,7 +1453,7 @@ function Avisos({ ctx }: { ctx: Ctx }) {
                 );
               })}
               {Array.from({ length: Math.max(0, 6 - visible.length) }).map((_, i) => (
-                <div key={`vazio-${i}`} className={`notice-poster notice-poster-empty ${i % 2 ? "rotate-[1deg]" : "-rotate-[1deg]"}`} aria-hidden="true">
+                <div key={`vazio-${i}`} className={`notice-poster notice-poster-empty ${i % 2 ? "rotate-[0.6deg] sm:rotate-[1deg]" : "-rotate-[0.6deg] sm:-rotate-[1deg]"}`} aria-hidden="true">
                   <span className="notice-blob opacity-40"><NoticeIconArt icon="corneta" size={72} /></span>
                   <span className="mt-2 block text-[12px] font-semibold text-[#8a7350]">Sem aviso</span>
                 </div>
@@ -1294,7 +1467,8 @@ function Avisos({ ctx }: { ctx: Ctx }) {
               </div>
             )}
           </div>
-          <aside className="notice-paper relative h-fit p-4">
+          )}
+          <aside className="notice-paper relative h-fit p-3.5 sm:p-4">
             <h3 className="notice-guide-title">Guia do mural</h3>
             {editingGuide && ctx.isGuerra ? (
               <div className="mt-3 space-y-2">
@@ -1309,13 +1483,13 @@ function Avisos({ ctx }: { ctx: Ctx }) {
               </div>
             ) : (
               <>
-                <div className="notice-body mt-3 text-sm leading-relaxed text-[#4a3517]"
+                <div className="notice-body notice-guide-body mt-2.5 text-[13px] leading-[1.55] text-[#4a3517] sm:mt-3 sm:text-sm sm:leading-relaxed"
                   dangerouslySetInnerHTML={{ __html: guideDisplayHtml }} />
-                <div className="mt-3 flex items-start justify-between gap-2 border-t border-[#d8bd85] pt-3">
+                <div className="mt-2.5 flex items-start justify-between gap-1.5 border-t border-[#d8bd85] pt-2.5 sm:mt-3 sm:gap-2 sm:pt-3">
                   {NOTICE_ICONS.map((opt) => (
-                    <span key={opt.id} className="flex flex-1 flex-col items-center gap-1 text-center">
+                    <span key={opt.id} className="notice-guide-icon flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                       <NoticeIconArt icon={opt.id} size={52} />
-                      <span className="text-[11px] font-bold leading-tight text-[#6d5433]">{opt.category}</span>
+                      <span className="text-[10px] font-bold leading-tight text-[#6d5433] sm:text-[11px]">{opt.category}</span>
                     </span>
                   ))}
                 </div>
@@ -1328,7 +1502,7 @@ function Avisos({ ctx }: { ctx: Ctx }) {
             )}
           </aside>
         </div>
-        <NoticeMagnets ctx={ctx} boardRef={boardRef} />
+        {!isMobile && <NoticeMagnets ctx={ctx} boardRef={boardRef} />}
       </div>
       {selected && (
         <div className="notice-modal-backdrop" role="presentation" onClick={() => setSelectedId(null)}>
@@ -1420,6 +1594,25 @@ function TimestampInserter({ editorRef }: { editorRef: React.RefObject<HTMLDivEl
   );
 }
 
+// Antecedência da notificação programada: 15, 30 ou 60 min antes.
+function NotifyLeadField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <div>
+      <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">🔔 Enviar notificação antes</span>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Antecedência da notificação">
+        {[15, 30, 60].map((mins) => (
+          <button key={mins} type="button" role="radio" aria-checked={value === mins}
+            onClick={() => onChange(mins)}
+            className={`rounded-xl border px-3 py-2 text-sm font-medium ${value === mins ? "border-[var(--accent)] bg-[var(--surface2)]" : "border-[var(--border)] bg-[var(--surface)]"}`}>
+            {mins} min antes
+          </button>
+        ))}
+      </div>
+      <span className="mt-1 block text-xs text-[var(--dim)]">Quem ativou as notificações na Hoje recebe o aviso nesse tempo antes do horário programado.</span>
+    </div>
+  );
+}
+
 function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null; onClose: () => void }) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [imageData, setImageData] = useState(initial?.imageData ?? "");
@@ -1427,6 +1620,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
   const [published, setPublished] = useState(initial ? initial.published === 1 : true);
   const [icon, setIcon] = useState<NoticeIcon>((initial?.icon as NoticeIcon) || "corneta");
   const [eventAt, setEventAt] = useState(() => toLocalInputValue(initial?.eventAt));
+  const [notifyLeadMinutes, setNotifyLeadMinutes] = useState(initial?.notifyLeadMinutes ?? 15);
   const editorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (editorRef.current) editorRef.current.innerHTML = sanitizeNoticeHtml(initial?.bodyHtml ?? "");
@@ -1469,7 +1663,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
         ctx.saveNotice({
           ...(initial ? { id: initial.id } : {}),
           title: title.trim(), bodyHtml, imageData, icon,
-          eventAt: eventAt ? new Date(eventAt).toISOString() : null,
+          eventAt: eventAt ? new Date(eventAt).toISOString() : null, notifyLeadMinutes,
           authorName: initial?.authorName || ctx.data.access.name || "Equipe",
           pinned: pinned ? 1 : 0, published: published ? 1 : 0,
         });
@@ -1508,6 +1702,7 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
         </div>
         <span className="mt-1 block text-xs text-[var(--dim)]">A data/hora colocada aqui aparece automaticamente como tempo relativo no canto do cartaz e no pop-up.</span>
       </div>
+      {eventAt && <NotifyLeadField value={notifyLeadMinutes} onChange={setNotifyLeadMinutes} />}
       <div>
         <span className="mb-1 block text-[13px] font-medium text-[var(--dim)]">Imagem de capa (opcional) — vira a miniatura embaixo do cartaz</span>
         {imageData ? (
@@ -1561,6 +1756,35 @@ function AvisoForm({ ctx, initial, onClose }: { ctx: Ctx; initial: Notice | null
   );
 }
 
+// Botão de notificações: público e Guerra, na Hoje. A permissão é
+// do navegador/aparelho; a antecedência (15/30/60) vem de cada
+// aviso/batalha programada.
+function NotificationsButton({ ctx }: { ctx: Ctx }) {
+  const [on, setOn] = useState(() => notificationsEnabled() && notificationsSupported() && Notification.permission === "granted");
+  if (!notificationsSupported()) {
+    return <p className="mt-2 text-[13px] text-[var(--dim)]">🔔 Este navegador não suporta notificações.</p>;
+  }
+  const toggle = async () => {
+    if (on) { disableNotifications(); setOn(false); ctx.notify("Notificações desligadas neste aparelho."); return; }
+    const result = await enableNotifications();
+    if (result === "granted") {
+      setOn(true);
+      ctx.notify("Notificações ativadas! Você recebe o aviso 15, 30 ou 60 min antes, conforme o programado. Mantém o site aberto ou instalado como aplicativo.");
+    } else {
+      ctx.notify("Permissão negada — libera as notificações nas configurações do navegador pra receber os avisos.");
+    }
+  };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Btn variant={on ? "chipOn" : "primary"} onClick={() => void toggle()}>
+        {on ? <BellOff size={16} /> : <Bell size={16} />}
+        {on ? "Notificações ativadas — tocar pra desligar" : "Ativar notificações"}
+      </Btn>
+      <span className="text-[13px] text-[var(--dim)]">Aviso antes da batalha e dos eventos do mural.</span>
+    </div>
+  );
+}
+
 function Hoje({ ctx }: { ctx: Ctx }) {
   const { data, now, nextBattle } = ctx;
   const weekly = nextWeekly(data.settings, now);
@@ -1587,13 +1811,13 @@ function Hoje({ ctx }: { ctx: Ctx }) {
   const daysLabel = data.settings.battleDays.split(",").map((s) => DAY_NAMES[Number(s.trim())] ?? "").filter(Boolean).join(", ");
 
   return (
-    <div className="space-y-4">
-      <section className="panel-ice rounded-2xl border border-[var(--accent)] p-5 shadow-[0_0_32px_var(--glow-soft)]">
+    <div className="space-y-3 sm:space-y-4">
+      <section className="panel-ice rounded-2xl border border-[var(--accent)] p-4 sm:p-5 shadow-[0_0_32px_var(--glow-soft)]">
         <p className="text-[13px] font-medium uppercase tracking-widest text-[var(--dim)]">Próxima batalha</p>
         {targetDate ? (
           <>
-            <p className="font-display ice-glow mt-1 text-5xl font-extrabold uppercase text-[var(--accent)]">{countdownLabel(targetDate, now)}</p>
-            <p className="mt-1 text-sm text-[var(--dim)]">
+            <p className="font-display ice-glow mt-1 text-[40px] font-extrabold uppercase leading-none text-[var(--accent)] sm:text-5xl">{countdownLabel(targetDate, now)}</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">
               {nextBattle ? `${nextBattle.title} · ` : "Pelo calendário semanal · "}
               {fmtDateTime(targetDate.toISOString())}
               {nextBattle?.targetId ? ` · Alvo: ${territoryName(data, nextBattle.targetId)}` : ""}
@@ -1606,6 +1830,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
           Calendário: {daysLabel || "—"} · {data.settings.battleStart}–{data.settings.battleEnd}
           {data.settings.meetingPoint ? ` · Encontro: ${data.settings.meetingPoint}` : ""}
         </p>
+        <NotificationsButton ctx={ctx} />
         {ctx.isGuerra && (
           <div className="mt-4 flex flex-wrap gap-2">
             <Btn variant="primary" onClick={() => ctx.go("batalhas")}><Swords size={16} /> Planejar batalha</Btn>
@@ -1628,7 +1853,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               {nextBattle.targetId ? (
-                <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface2)] px-3 py-2 text-sm">
+                <span className="inline-flex w-full min-w-0 items-center gap-2 rounded-xl border border-[var(--accent)] bg-[var(--surface2)] px-3 py-2 text-sm sm:w-auto">
                   <Crosshair size={16} className="shrink-0 text-[var(--accent)]" />
                   <span>Alvo principal:</span>
                   <TerritoryTarget data={data} id={nextBattle.targetId} width={64} />
@@ -1639,13 +1864,13 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                 </span>
               )}
               {nextBattle.secondaryTargetId && (
-                <span className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
-                  <span>2º alvo:</span>
+                <span className="inline-flex w-full min-w-0 items-center gap-2 rounded-xl border border-[var(--border)] px-3 py-2 text-sm sm:w-auto">
+                  <span className="shrink-0">2º alvo:</span>
                   <TerritoryTarget data={data} id={nextBattle.secondaryTargetId} width={64} />
                 </span>
               )}
               {(nextBattle.meetingPoint || data.settings.meetingPoint) && (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 py-2 text-sm">
+                <span className="inline-flex w-full min-w-0 flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border)] px-3 py-2 text-sm sm:w-auto">
                   📍 Encontro: <strong>{nextBattle.meetingPoint || data.settings.meetingPoint}</strong>
                 </span>
               )}
@@ -1681,7 +1906,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                       <strong>{l.name}</strong>
                       <span aria-hidden className="text-[var(--dim)]">→</span>
                       <TerritoryTarget data={data} id={l.targetTerritoryId} width={52} />
-                      {l.objective && <span className="text-[var(--dim)]">· {l.objective}</span>}
+                      {l.objective && <span className="basis-full pl-5 text-[var(--dim)] sm:basis-auto sm:pl-0">· {l.objective}</span>}
                     </li>
                   ))}
                 </ul>
@@ -1700,7 +1925,7 @@ function Hoje({ ctx }: { ctx: Ctx }) {
                         <span aria-hidden>{terrainEmoji(data.mapItems.find((x) => x.id === t.targetTerritoryId)?.icon)}</span><strong>{t.name}</strong>
                         <span aria-hidden className="text-[var(--dim)]">→</span>
                         <TerritoryTarget data={data} id={t.targetTerritoryId} width={52} />
-                        <span className="text-[var(--dim)]">
+                        <span className="basis-full pl-5 text-[var(--dim)] sm:basis-auto sm:pl-0">
                           {slots.length > 0 ? `${filled}/${slots.length} vagas preenchidas` : ""}
                           {t.objective ? ` · ${t.objective}` : ""}
                         </span>
@@ -2115,11 +2340,17 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   // view.scale, entao o tamanho interno e alvo-na-tela / escala.
   // Alvo cresce com sqrt(zoom) e tem teto (pin 22->34px, imagem ate
   // 1,6x o tamanho escolhido, rotulo 9->12px).
+  const [vpSize, setVpSize] = useState({ w: 0, h: 0 });
+  // Mobile: o mapa tem ~330px de largura, então círculo/rótulo no
+  // tamanho do desktop viram poluição (76 terrenos um sobre o outro).
+  // Itens encolhem proporcionalmente e o nome só aparece ao aproximar
+  // (ou no terreno selecionado); no desktop nada muda.
+  const isNarrow = vpSize.w > 0 && vpSize.w < 640;
+  const itemScale = isNarrow ? Math.max(0.42, vpSize.w / 760) : 1;
   const growth = Math.min(1.6, Math.sqrt(view.scale));
-  const pinScreen = 22 * Math.min(1.55, Math.sqrt(view.scale));
+  const pinScreen = (isNarrow ? 16 : 22) * Math.min(1.55, Math.sqrt(view.scale));
   const pinWidth = pinScreen / view.scale;
   const labelFont = (9 * Math.min(1.33, Math.sqrt(view.scale))) / view.scale;
-  const [vpSize, setVpSize] = useState({ w: 0, h: 0 });
   // Zoom por scroll: desligado por padrão; só funciona com a caixa
   // marcada E o mapa clicado/focado. Sem isso, scroll = página.
   const [scrollZoom, setScrollZoom] = useState(false);
@@ -2172,12 +2403,12 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
   const suppressClearClick = useRef(false);
   const applyItemSizeDom = (id: number, size: number) => {
     const el = itemEls.current.get(id); if (!el) return;
-    const circle = Math.min(220, Math.max(30, size * growth));
+    const circle = Math.min(220, Math.max(isNarrow ? 20 : 30, size * growth * itemScale));
     el.style.width = `${circle}px`;
     const circ = el.querySelector<HTMLElement>("[data-terrain-circle]");
     if (circ) { circ.style.width = `${circle}px`; circ.style.height = `${circle}px`; circ.style.fontSize = `${circle * 0.52}px`; }
     const label = el.querySelector<HTMLElement>("[data-terrain-label]");
-    if (label) label.style.fontSize = `${Math.max(11, Math.min(15, circle * 0.24))}px`;
+    if (label) label.style.fontSize = `${isNarrow ? Math.max(9, Math.min(11, circle * 0.3)) : Math.max(11, Math.min(15, circle * 0.24))}px`;
     const banner = el.querySelector<HTMLElement>("[data-terrain-banner]");
     if (banner) {
       banner.style.left = `${-circle * 0.42}px`;
@@ -2254,7 +2485,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
         role="application"
         tabIndex={0}
         aria-label="Mapa base dos territórios. Arrasta para navegar e usa os botões de lupa para dar zoom. Com a caixa ativar scroll do mouse marcada e o mapa clicado, o scroll também dá zoom."
-        className={`relative aspect-[3840/2170] w-full touch-none select-none outline-none ${mapFocused && scrollZoom ? "ring-2 ring-inset ring-cyan-500" : ""} ${placing ? "cursor-crosshair" : view.scale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+        className={`relative h-[268px] w-full touch-none select-none outline-none sm:aspect-[3840/2170] sm:h-auto ${mapFocused && scrollZoom ? "ring-2 ring-inset ring-cyan-500" : ""} ${placing ? "cursor-crosshair" : view.scale > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
         onFocus={() => setMapFocused(true)}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setMapFocused(false); }}
         onPointerDown={(e) => {
@@ -2376,7 +2607,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
             const faction = factions.find((f) => f.slug === item.faction) ?? null;
             const emoji = TERRAIN_ICONS.find((i) => i.id === item.icon)?.emoji ?? "⛺";
             const effSize = pos.size;
-            const circle = Math.min(220, Math.max(30, effSize * growth));
+            const circle = Math.min(220, Math.max(isNarrow ? 20 : 30, effSize * growth * itemScale));
             const screenX = (pos.x / 100) * vpSize.w * view.scale;
             const screenY = view.ty + (pos.y / 100) * vpSize.h * view.scale;
             return (
@@ -2396,8 +2627,8 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                 <span aria-hidden style={{ fontFamily: "\"Apple Color Emoji\", \"Segoe UI Emoji\", \"Noto Color Emoji\", sans-serif", textRendering: "optimizeLegibility" }}>{emoji}</span>
                 {faction && <span data-terrain-banner className="absolute top-1/2 -translate-y-1/2" style={{ left: -circle * 0.42 }}><FactionBanner faction={faction} height={Math.max(14, circle * 0.62)} /></span>}
               </span>
-              {item.name && <span data-terrain-label className="pointer-events-none absolute left-1/2 top-full mt-1.5 block w-max max-w-[min(240px,72vw)] -translate-x-1/2 whitespace-normal break-words rounded-md bg-white px-2 py-1 text-center font-semibold leading-snug text-black shadow-md ring-1 ring-black/10"
-                style={{ fontSize: Math.max(11, Math.min(15, circle * 0.24)) }}>{item.name}</span>}
+              {item.name && (!isNarrow || view.scale >= 1.6 || selected) && <span data-terrain-label className="pointer-events-none absolute left-1/2 top-full mt-1 block w-max max-w-[min(240px,72vw)] -translate-x-1/2 whitespace-normal break-words rounded-md bg-white px-1.5 py-0.5 text-center font-semibold leading-tight text-black shadow-md ring-1 ring-black/10 sm:mt-1.5 sm:px-2 sm:py-1 sm:leading-snug"
+                style={{ fontSize: isNarrow ? Math.max(9, Math.min(11, circle * 0.3)) : Math.max(11, Math.min(15, circle * 0.24)) }}>{item.name}</span>}
               {onMoveItem && selected && (
                 <span className={`pointer-events-auto absolute left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/95 p-1 shadow-lg ring-1 ring-black/15 ${screenY < 110 ? "top-full mt-16" : "bottom-full mb-2"}`}
                   onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
@@ -2405,7 +2636,7 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
                     onClick={() => { const ns = Math.max(24, effSize - 8); setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); }}
                     className="flex h-8 w-8 !min-h-0 items-center justify-center rounded-full bg-slate-100 p-0 text-lg font-black text-slate-800">−</button>
                   <input type="range" min={24} max={200} step={2} value={effSize} aria-label="Tamanho do terreno"
-                    className="w-24 accent-cyan-700"
+                    className="w-16 accent-cyan-700 sm:w-24"
                     onChange={(e) => { const ns = Number(e.target.value); sizeDraft.current = { id: item.id, size: ns }; applyItemSizeDom(item.id, ns); }}
                     onPointerUp={() => { if (sizeDraft.current?.id === item.id) { const ns = sizeDraft.current.size; sizeDraft.current = null; setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); } }}
                     onBlur={() => { if (sizeDraft.current?.id === item.id) { const ns = sizeDraft.current.size; sizeDraft.current = null; setReleased({ id: item.id, x: pos.x, y: pos.y, size: ns }); onMoveItem(item, pos.x, pos.y, ns); } }} />
@@ -2424,15 +2655,15 @@ function MapaInterativo({ territories, selectedId, onSelect, map, placing = fals
             </div>); })}
         </div>
       </div>
-      <div className="absolute right-2 top-2 flex flex-col gap-1.5">
+      <div className="map-controls absolute right-1.5 top-1.5 flex flex-col gap-1 sm:right-2 sm:top-2 sm:gap-1.5">
         <Btn variant="chip" ariaLabel="Aproximar mapa" onClick={() => zoomAt(1.4)}><ZoomIn size={16} /></Btn>
         <Btn variant="chip" ariaLabel="Afastar mapa" onClick={() => zoomAt(1 / 1.4)}><ZoomOut size={16} /></Btn>
         <Btn variant="chip" ariaLabel="Ver mapa inteiro" onClick={resetView}><Maximize size={16} /></Btn>
       </div>
-      <p className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-1 text-[11px] font-medium text-white">
-        {Math.round(view.scale * 100)}% · arrasta p/ navegar · {scrollZoom ? (mapFocused ? "scroll p/ zoom" : "clica no mapa p/ scroll dar zoom") : "lupa p/ zoom"}
+      <p className="absolute bottom-1.5 left-1.5 max-w-[52%] rounded bg-black/60 px-2 py-1 text-[10px] font-medium leading-tight text-white sm:bottom-2 sm:left-2 sm:max-w-none sm:text-[11px]">
+        {Math.round(view.scale * 100)}%<span className="hidden sm:inline"> · arrasta p/ navegar · {scrollZoom ? (mapFocused ? "scroll p/ zoom" : "clica no mapa p/ scroll dar zoom") : "lupa p/ zoom"}</span><span className="sm:hidden"> · arrasta · lupa p/ zoom</span>
       </p>
-      <label className="absolute bottom-2 right-2 flex cursor-pointer items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-800 shadow-md ring-1 ring-black/15">
+      <label className="absolute bottom-2 right-2 hidden cursor-pointer md:flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-800 shadow-md ring-1 ring-black/15">
         <input type="checkbox" checked={scrollZoom} onChange={(e) => setScrollZoom(e.target.checked)}
           aria-label="ativar scroll do mouse" className="h-4 w-4 shrink-0 accent-cyan-700" />
         ativar scroll do mouse
@@ -2448,7 +2679,7 @@ function MapaHoje({ ctx }: { ctx: Ctx }) {
   const { data } = ctx; const map = useMapView();
   return (<Panel title="Mapa dos territórios"><div className="space-y-3">
     <MapaInterativo territories={[]} selectedId={null} onSelect={() => {}} map={map} items={data.mapItems} factions={data.factions} />
-    <p className="text-[13px] text-[var(--dim)]">Mapa limpo: os terrenos são adicionados manualmente pelo admin. Arrasta para navegar e usa a lupa (+/−) para dar zoom.</p>
+    <p className="text-xs leading-relaxed text-[var(--dim)] sm:text-[13px]">Mapa limpo: os terrenos são adicionados manualmente pelo admin. Arrasta para navegar e usa a lupa (+/−) para dar zoom.</p>
   </div></Panel>);
 }
 
@@ -2891,6 +3122,7 @@ function BattleForm({ ctx, initial, onSave, onCancel, onDelete }: {
   const [status, setStatus] = useState<Battle["status"]>(initial?.status ?? "planejada");
   const [result, setResult] = useState(initial?.result ?? "");
   const [lessons, setLessons] = useState(initial?.lessons ?? "");
+  const [notifyLeadMinutes, setNotifyLeadMinutes] = useState(initial?.notifyLeadMinutes ?? 15);
   const [error, setError] = useState("");
 
   const submit = (e: FormEvent) => {
@@ -2902,7 +3134,7 @@ function BattleForm({ ctx, initial, onSave, onCancel, onDelete }: {
       title: title.trim(), startsAt, endsAt: initial?.endsAt ?? "",
       targetId: targetId ? Number(targetId) : null,
       secondaryTargetId: secondaryTargetId ? Number(secondaryTargetId) : null,
-      meetingPoint, strategy, planB, status, result, lessons,
+      meetingPoint, strategy, planB, status, result, lessons, notifyLeadMinutes,
     });
   };
 
@@ -2920,6 +3152,7 @@ function BattleForm({ ctx, initial, onSave, onCancel, onDelete }: {
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
         <Field label="Título *"><input value={title} onChange={(e) => setTitle(e.target.value)} {...FIELDS.saveBattle.title} /></Field>
         <Field label="Data e hora *"><input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></Field>
+        <div className="sm:col-span-2"><NotifyLeadField value={notifyLeadMinutes} onChange={setNotifyLeadMinutes} /></div>
         <Field label="Alvo principal"><select value={targetId} onChange={(e) => setTargetId(e.target.value)}>{territoryOptions}</select></Field>
         <Field label="Segundo alvo"><select value={secondaryTargetId} onChange={(e) => setSecondaryTargetId(e.target.value)}>{territoryOptions}</select></Field>
         <Field label="Ponto de encontro"><input value={meetingPoint} onChange={(e) => setMeetingPoint(e.target.value)} {...FIELDS.saveBattle.meetingPoint} /></Field>
