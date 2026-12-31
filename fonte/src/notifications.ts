@@ -160,8 +160,8 @@ async function showReminder(reminder: Reminder) {
   const options: NotificationOptions = {
     body: reminder.body,
     tag: reminder.key,
-    icon: "./assets/icone-notificacao.png",
-    badge: "./assets/icone-notificacao.png",
+    icon: "./assets/icone-poring-pin-512.png",
+    badge: "./assets/icone-poring-pin-512.png",
     data: { url: "./" },
   };
   const reg = await registerServiceWorker();

@@ -27,8 +27,8 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body: payload.body || "Faltam 15 min. Toca pra abrir a Central de Guerras.",
       tag: payload.tag || "slaroy-lembrete",
-      icon: "./assets/icone-notificacao.png",
-      badge: "./assets/icone-notificacao.png",
+      icon: "./assets/icone-poring-pin-512.png",
+      badge: "./assets/icone-poring-pin-512.png",
       data: { url: payload.url || "./" },
     }),
   );
